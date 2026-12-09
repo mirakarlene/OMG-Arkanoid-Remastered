@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Редактор уровней OMG</title>
+    <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+    <main class="editor-shell">
+        <div class="editor-workspace">
+            <canvas id="editorGrid" width="900" height="600" tabindex="0"
+                aria-label="Сетка уровня" aria-describedby="editorHelp"></canvas>
+        </div>
+
+        <footer class="editor-panel" aria-label="Инструменты редактора">
+            <div class="editor-toolbar">
+                <div class="editor-heading">
+                    <h1>Редактор уровней</h1>
+                    <output id="editorCount" aria-live="polite"></output>
+                </div>
+                <div class="editor-group editor-tools" role="group" aria-label="Инструмент на сетке">
+                    <button id="editorPlace" type="button" aria-pressed="true">Разместить</button>
+                    <button id="editorSelect" type="button" aria-pressed="false">Выбрать</button>
+                </div>
+                <div class="editor-group editor-actions" role="group" aria-label="Действия с блоками">
+                    <button id="editorCopy" type="button" aria-keyshortcuts="Control+C" title="Ctrl+C">Копировать</button>
+                    <button id="editorPaste" type="button" aria-keyshortcuts="Control+V" title="Ctrl+V">Вставить</button>
+                    <button id="editorDuplicate" type="button" aria-keyshortcuts="Control+D" title="Ctrl+D">Дублировать</button>
+                    <button id="editorCut" type="button" aria-keyshortcuts="Control+X" title="Ctrl+X">Вырезать</button>
+                    <button id="editorDelete" type="button" aria-keyshortcuts="Delete" title="Delete">Удалить</button>
+                </div>
+                <div class="editor-group editor-files" role="group" aria-label="Уровень">
+                    <button id="editorImport" type="button" aria-controls="editorTransfer" aria-expanded="false">Импорт</button>
+                    <button id="editorExport" type="button" aria-controls="editorTransfer" aria-expanded="false">Экспорт</button>
+                </div>
+            </div>
+
+            <div class="editor-properties" role="group" aria-labelledby="editorScope">
+                <span id="editorScope">Новый блок</span>
+                <label>Тип <select id="editorType"></select></label>
+                <label>Форма <select id="editorShape"></select></label>
+                <label>Удары <input id="editorHits" type="number" min="1" step="1" value="1" inputmode="numeric"></label>
+                <label>Цвет <input id="editorColor" type="color" value="#06d6a0"></label>
+            </div>
+
+            <section id="editorTransfer" class="editor-transfer" aria-labelledby="editorTransferLabel" hidden>
+                <label id="editorTransferLabel" for="editorJSON">JSON уровня</label>
+                <textarea id="editorJSON" spellcheck="false"></textarea>
+                <div class="editor-group">
+                    <button id="editorTransferRead" type="button">Из буфера</button>
+                    <button id="editorTransferOpen" type="button">Открыть файл</button>
+                    <input type="file" id="editorFile" accept=".json,application/json" hidden>
+                    <button id="editorTransferApply" type="button" class="editor-primary">Загрузить</button>
+                    <button id="editorTransferCopy" type="button">Копировать JSON</button>
+                    <button id="editorTransferSave" type="button" class="editor-primary">Скачать JSON</button>
+                    <button id="editorTransferClose" type="button">Закрыть</button>
+                </div>
+            </section>
+
+            <p id="editorHelp">Клик по пустой клетке размещает блок. Потяните от пустой клетки, чтобы выделить группу.</p>
+            <p id="editorStatus" role="status"></p>
+        </footer>
+    </main>
+    <script type="module" src="editor.js"></script>
+</body>
+</html>

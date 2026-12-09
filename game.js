@@ -2,7 +2,7 @@ import { CONFIG } from './config.js';
 import { calculateLevelBonuses, createLevelStats } from './levelBonuses.js';
 import { Paddle } from './paddle.js';
 import { Ball } from './ball.js';
-import { Brick } from './brick.js';
+import { createLevelBricks, parseLevelJSON } from './levelData.js';
 import { Input } from './input.js';
 import { Renderer } from './renderer.js';
 import { Items } from './items.js';
@@ -118,89 +118,61 @@ export class Game {
     }
 
     setupImport() {
-        const showBtn = document.getElementById('showImportBtn');
-        const importArea = document.getElementById('importArea');
-        const importBtn = document.getElementById('importLevelBtn');
-        const codeInput = document.getElementById('levelCodeInput');
-        const pasteBtn = document.getElementById('pasteFromClipboardBtn');
+        const toggle = document.getElementById('showImportBtn');
+        const form = document.getElementById('importArea');
+        const input = document.getElementById('levelCodeInput');
+        const status = document.getElementById('importStatus');
+        const showError = message => { status.textContent = message; };
+        const setOpen = open => {
+            form.hidden = !open;
+            toggle.setAttribute('aria-expanded', String(open));
+            status.textContent = '';
+            if (open) input.focus({ preventScroll: true });
+        };
 
-        showBtn.addEventListener('click', () => {
-            importArea.style.display = importArea.style.display === 'flex' ? 'none' : 'flex';
-        });
-
-        importBtn.addEventListener('click', () => {
+        toggle.addEventListener('click', () => setOpen(form.hidden));
+        form.addEventListener('submit', event => {
+            event.preventDefault();
             try {
-                const json = codeInput.value.trim();
-                if (!json) return;
-                const blocks = JSON.parse(json);
-                if (this.importLevel(blocks)) {
-                    importArea.style.display = 'none';
-                    codeInput.value = '';
+                if (this.importLevel(parseLevelJSON(input.value), showError)) {
+                    input.value = '';
+                    setOpen(false);
+                    toggle.focus({ preventScroll: true });
                 }
-            } catch (e) {
-                alert('Ошибка парсинга JSON: ' + e.message);
+            } catch (error) {
+                showError(error.message);
             }
         });
-
-        pasteBtn.addEventListener('click', async () => {
+        form.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            setOpen(false);
+            toggle.focus({ preventScroll: true });
+        });
+        document.getElementById('pasteFromClipboardBtn').addEventListener('click', async () => {
             try {
-                const text = await navigator.clipboard.readText();
-                if (!text) {
-                    alert('Буфер обмена пуст');
-                    return;
-                }
-                const blocks = JSON.parse(text);
-                if (this.importLevel(blocks)) {
-                    importArea.style.display = 'none';
-                }
-            } catch (e) {
-                if (e.name === 'NotAllowedError') {
-                    alert('Нет разрешения на чтение буфера обмена. Вставьте вручную через кнопку "Ручной ввод".');
-                } else if (e instanceof SyntaxError) {
-                    alert('Содержимое буфера не является валидным JSON.');
-                } else {
-                    alert('Ошибка: ' + e.message);
-                }
+                const value = await navigator.clipboard.readText();
+                if (form.hidden) return;
+                if (!value.trim()) return showError('Буфер обмена пуст.');
+                input.value = value;
+                status.textContent = '';
+                input.focus({ preventScroll: true });
+            } catch {
+                if (!form.hidden) showError('Вставьте JSON в поле через Ctrl+V.');
             }
         });
     }
 
-    importLevel(blocksArray) {
+    importLevel(blocks, reportError = message => alert(message)) {
         if (this.levelComplete || this.gameOver) {
-            alert('Загружайте уровни до начала игры или во время партии.');
+            reportError('Загружайте уровни до начала игры или во время партии.');
             return false;
         }
-        if (!Array.isArray(blocksArray) || blocksArray.length === 0) {
-            alert('Уровень должен содержать непустой массив блоков.');
+        try {
+            this.bricks = createLevelBricks(blocks, this.canvas);
+        } catch (error) {
+            reportError(error.message);
             return false;
         }
-
-        const newBricks = [];
-        for (const [index, block] of blocksArray.entries()) {
-            const { x, y, width, height, type, color } = block ?? {};
-            const hits = block?.hits ?? 1;
-            const shape = block?.shape ?? 'rect';
-            const dimensions = [x, y, width, height];
-            if (!dimensions.every(Number.isFinite) || width <= 0 || height <= 0 ||
-                !Number.isSafeInteger(hits) || hits < 1 ||
-                typeof type !== 'string' || !type.trim() ||
-                typeof shape !== 'string' || !shape.trim() ||
-                (color != null && typeof color !== 'string')) {
-                alert("Некорректный блок №" + (index + 1) + ". Проверьте координаты, размеры, тип и свойства блока.");
-                return false;
-            }
-            const brick = new Brick(x, y, width, height, type, hits, color, shape);
-            if (type === 'chrono') {
-                const bounds = brick.boundsAt();
-                if (bounds.left < 0 || bounds.top < 0 || bounds.right > this.canvas.width || bounds.bottom > this.canvas.height) {
-                    alert('Хроноблок №' + (index + 1) + ' должен целиком помещаться на поле.');
-                    return false;
-                }
-            }
-            newBricks.push(brick);
-        }
-
-        this.bricks = newBricks;
         this.createScorePopup(this.canvas.width / 2, 100, 'Уровень загружен');
         return true;
     }

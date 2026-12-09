@@ -1,0 +1,149 @@
+* {
+    box-sizing: border-box;
+}
+:root {
+    color-scheme: dark;
+    font: 15px "Segoe UI", sans-serif;
+    color: #f3edff;
+    background: #0e0e1a;
+}
+body { margin: 0; }
+[hidden] { display: none !important; }
+.editor-shell {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 260px;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(6px, 1.6vmin, 16px);
+    gap: clamp(6px, 1.4vmin, 14px);
+}
+.editor-workspace {
+    flex: 1;
+    min-height: 105px;
+    display: grid;
+    place-items: center;
+    container-type: size;
+    border-radius: 12px;
+    background: radial-gradient(ellipse at center, #20203a, #11111e 75%);
+}
+#editorGrid {
+    display: block;
+    width: min(100%, 150cqh);
+    height: auto;
+    border-radius: 4px;
+    outline: 1px solid #625280;
+    cursor: crosshair;
+    touch-action: none;
+    user-select: none;
+}
+.editor-panel {
+    flex: none;
+    display: grid;
+    gap: 8px;
+    padding: clamp(7px, 1.4vmin, 14px);
+    border: 1px solid #504176;
+    border-radius: 12px;
+    background: linear-gradient(120deg, #211933, #1a1b31);
+}
+.editor-toolbar, .editor-properties, .editor-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.editor-toolbar { gap: 7px 12px; }
+.editor-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px 10px;
+}
+.editor-heading h1 {
+    margin: 0;
+    font-size: clamp(1rem, 3vmin, 1.2rem);
+}
+#editorCount { color: #c9b9ec; font-size: 0.8rem; }
+.editor-files { margin-left: auto; }
+.editor-panel button, .editor-panel input, .editor-panel select, .editor-panel textarea {
+    font: inherit;
+    color: inherit;
+    border: 1px solid #625285;
+    border-radius: 7px;
+    background: #261e3a;
+}
+.editor-panel button {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 0.86rem;
+    cursor: pointer;
+}
+.editor-panel button:hover:enabled { background: #43325e; }
+.editor-panel button[aria-pressed="true"], .editor-panel button.editor-primary {
+    border-color: #9c76fc;
+    background: #5934a2;
+}
+.editor-panel button:disabled {
+    color: #a69ab8;
+    opacity: 0.65;
+    cursor: default;
+}
+.editor-panel :focus-visible, #editorGrid:focus-visible {
+    outline: 2px solid #f1ce7b;
+    outline-offset: 2px;
+}
+.editor-properties {
+    padding-top: 7px;
+    border-top: 1px solid #43365f;
+    gap: 6px 12px;
+}
+.editor-properties label {
+    font-size: 0.82rem;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+#editorScope {
+    font-size: 0.82rem;
+    font-weight: bold;
+    color: #f8d78e;
+}
+.editor-properties select, .editor-properties input {
+    min-height: 32px;
+    padding: 3px 6px;
+    max-width: 13rem;
+}
+#editorHits { width: 4.5rem; }
+#editorColor { width: 44px; padding: 2px 4px; cursor: pointer; }
+.editor-transfer {
+    display: grid;
+    gap: 6px;
+}
+.editor-transfer label { font-size: 0.82rem; }
+.editor-panel textarea {
+    width: 100%;
+    height: clamp(52px, 16dvh, 126px);
+    padding: 7px;
+    resize: vertical;
+    font: 0.82rem ui-monospace, monospace;
+}
+#editorHelp, #editorStatus {
+    margin: 0;
+    font-size: 0.78rem;
+    color: #cfbff0;
+}
+#editorStatus:empty { display: none; }
+#editorStatus { color: #ffe2a5; }
+@media (max-width: 630px) {
+    .editor-toolbar { gap: 6px; }
+    .editor-heading { flex-basis: 100%; }
+    .editor-actions { order: 2; flex-basis: 100%; }
+    .editor-files { margin-left: 0; }
+    .editor-properties { gap: 5px 8px; }
+    .editor-panel button { padding: 4px 7px; }
+    .editor-properties select { max-width: 8.6rem; }
+    #editorScope { flex-basis: 100%; }
+}
+@media (pointer: coarse) {
+    .editor-panel button { min-height: 40px; }
+}

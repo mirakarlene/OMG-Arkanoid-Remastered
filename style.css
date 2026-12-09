@@ -182,7 +182,9 @@ body, html {
     border-radius: 20px;
     padding: 5px 10px;
     color: #ceb8ff;
+    font: inherit;
     font-size: 0.9rem;
+    text-decoration: none;
     cursor: pointer;
     transition: 0.2s;
     display: inline-flex;
@@ -205,11 +207,20 @@ body, html {
     border: 1px solid #4169e1;
     box-shadow: 0 0 15px #4169e1;
 }
+.import-area:not([hidden]) { display: flex; }
+.import-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    color: #e4d9ff;
+    font-size: 0.85rem;
+}
 .import-area textarea {
     width: 100%;
     height: clamp(50px, 18dvh, 120px);
     background: #1e1e2e;
-    color: #0f0;
+    color: #f0e9ff;
     border: 1px solid #555;
     border-radius: 8px;
     padding: 8px;
