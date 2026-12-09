@@ -695,28 +695,19 @@ export class Renderer {
     drawScorePopups() {
         const { ctx, game } = this;
         ctx.save();
+        ctx.font = 'bold 20px Arial';
         ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        for (const popup of game.scorePopups) {
-            const points = typeof popup.value === 'number';
-            const label = points && popup.value > 0 ? '+' + popup.value : String(popup.value);
-            const color = popup.tone === 'penalty' ? '#ff9eb2' : popup.tone === 'score' ? '#ffe29e' : '#baf6ff';
-            ctx.font = points ? '700 24px Segoe UI, sans-serif' : '600 23px Segoe UI, sans-serif';
-            const width = Math.min(game.canvas.width - 12, Math.ceil(ctx.measureText(label).width) + 24);
-            const left = Math.max(6, Math.min(game.canvas.width - width - 6, popup.x - width / 2));
-            const top = Math.max(6, Math.min(game.canvas.height - 42, popup.y - 17));
-            ctx.globalAlpha = Math.min(1, popup.life * 2.4);
-            ctx.fillStyle = 'rgba(17, 20, 38, 0.92)';
-            ctx.strokeStyle = color;
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.roundRect(left, top, width, 34, 11);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = color;
-            ctx.fillText(label, left + width / 2, top + 17, width - 16);
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#ffd700';
+        const maxWidth = game.canvas.width - 12;
+        for (const { x, y, value, life } of game.scorePopups) {
+            const label = typeof value === 'number' && value > 0 ? '+' + value : String(value);
+            const halfWidth = Math.min(maxWidth, ctx.measureText(label).width) / 2;
+            const visibleX = Math.max(6 + halfWidth, Math.min(game.canvas.width - 6 - halfWidth, x));
+            const visibleY = Math.max(22, Math.min(game.canvas.height - 6, y));
+            ctx.globalAlpha = life;
+            ctx.fillText(label, visibleX, visibleY, maxWidth);
         }
         ctx.restore();
     }
-
 }

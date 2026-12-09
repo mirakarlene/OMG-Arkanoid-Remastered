@@ -35,7 +35,7 @@ export class Items {
             game.createScorePopup(x, item.y, 'Дополнительная жизнь');
         } else if (kind === 'penalty') {
             game.loseLife();
-            game.createScorePopup(x, item.y, 'Минус жизнь', 'penalty');
+            game.createScorePopup(x, item.y, 'Минус жизнь');
         } else {
             game.shieldCount++;
             game.createScorePopup(x, item.y, 'Заряды щита ' + game.shieldCount);
