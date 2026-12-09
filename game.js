@@ -630,8 +630,8 @@ export class Game {
      */
     updateScorePopups() {
         this.scorePopups = this.scorePopups.filter(s => {
-            s.y -= 0.7;
-            s.life -= 0.014;
+            s.y -= 1.5;
+            s.life -= 0.015;
             return s.life > 0;
         });
     }
@@ -649,8 +649,8 @@ export class Game {
         }
     }
 
-    createScorePopup(x, y, value, tone = typeof value === 'number' ? 'score' : 'effect') {
-        this.scorePopups.push({ x, y, value, tone, life: 1 });
+    createScorePopup(x, y, value) {
+        this.scorePopups.push({ x, y, value, life: 1 });
     }
 
     createHeart(x, y) {

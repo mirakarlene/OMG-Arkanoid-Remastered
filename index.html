@@ -29,10 +29,12 @@
                     <button class="btn" type="button" id="resumeButton">Продолжить</button>
                 </div>
 
-                <div id="levelCompleteOverlay" class="overlay hidden" role="dialog" aria-labelledby="levelCompleteText">
+                <div id="levelCompleteOverlay" class="overlay results-overlay hidden" role="dialog" aria-labelledby="levelCompleteText">
                     <h2 class="title" id="levelCompleteText">Уровень пройден</h2>
-                    <ul id="bonusContainer" class="bonus-overlay"></ul>
-                    <p class="bonus-total">Всего <strong id="levelBonusTotal"></strong></p>
+                    <div class="bonus-overlay">
+                        <ul id="bonusContainer" class="bonus-list"></ul>
+                        <p class="bonus-total">Итого <strong id="levelBonusTotal"></strong></p>
+                    </div>
                     <p class="instruction">Следующий уровень через <span id="levelTimer">5</span> с</p>
                 </div>
 
@@ -45,7 +47,7 @@
                 <div id="levelStartOverlay" class="overlay launch-overlay hidden" role="dialog" aria-labelledby="levelStartTheme">
                     <div class="launch-card">
                         <h2 class="title" id="levelStartTheme">Лунное затмение</h2>
-                        <p class="instruction">Уровень <span id="levelStartNumber">1</span></p>
+                        <p class="instruction launch-level">Уровень <span id="levelStartNumber">1</span></p>
                         <p class="instruction">Направьте шар кликом по полю или нажмите пробел</p>
                         <button class="btn" type="button" id="startButton">Запустить шар</button>
                     </div>
