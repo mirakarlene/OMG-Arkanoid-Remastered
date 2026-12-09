@@ -1,5 +1,3 @@
-import { isMobile } from './utils.js';
-
 export class Input {
     constructor(game) {
         this.game = game;
@@ -11,19 +9,35 @@ export class Input {
     }
 
     setup() {
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'ArrowRight') this.rightPressed = true;
-            else if (e.key === 'ArrowLeft') this.leftPressed = true;
-            else if (e.key === ' ') {
+        document.addEventListener('keydown', (event) => {
+            const { key, code, target, repeat } = event;
+            if (target.closest?.('input, textarea, select, [contenteditable]')) return;
+
+            if (key === 'ArrowRight' || key === 'ArrowLeft') {
+                event.preventDefault();
+                this.mouseX = null;
+                if (key === 'ArrowRight') this.rightPressed = true;
+                else this.leftPressed = true;
+            } else if (key === ' ' && !target.closest?.('button')) {
+                event.preventDefault();
+                if (repeat) return;
                 if (this.game.gameOver) this.game.restart();
                 else this.game.startGame();
-            } else if (e.key === 'p' || e.key === 'P') {
+            } else if (!repeat && (code === 'KeyP' || key.toLowerCase() === 'p')) {
                 this.game.togglePause();
             }
         });
         document.addEventListener('keyup', (e) => {
             if (e.key === 'ArrowRight') this.rightPressed = false;
             else if (e.key === 'ArrowLeft') this.leftPressed = false;
+        });
+
+        window.addEventListener('blur', () => {
+            this.rightPressed = false;
+            this.leftPressed = false;
+            this.mobileLeft = false;
+            this.mobileRight = false;
+            this.mouseX = null;
         });
 
         this.game.canvas.addEventListener('mousemove', (e) => {
@@ -65,24 +79,23 @@ export class Input {
             else if (this.game.paused || !this.game.gameStarted) this.game.startGame();
         });
 
-        const leftBtn = document.querySelector('.left-btn');
-        const rightBtn = document.querySelector('.right-btn');
-        if (leftBtn && rightBtn) {
-            const setLeft = (v) => { if (!this.game.levelComplete && !this.game.paused && !this.game.gameOver && !this.game.silenceMode) this.mobileLeft = v; };
-            const setRight = (v) => { if (!this.game.levelComplete && !this.game.paused && !this.game.gameOver && !this.game.silenceMode) this.mobileRight = v; };
-            leftBtn.addEventListener('touchstart', (e) => { e.preventDefault(); setLeft(true); });
-            leftBtn.addEventListener('touchend', (e) => { e.preventDefault(); setLeft(false); });
-            leftBtn.addEventListener('mousedown', () => setLeft(true));
-            leftBtn.addEventListener('mouseup', () => setLeft(false));
-            leftBtn.addEventListener('mouseleave', () => setLeft(false));
-
-            rightBtn.addEventListener('touchstart', (e) => { e.preventDefault(); setRight(true); });
-            rightBtn.addEventListener('touchend', (e) => { e.preventDefault(); setRight(false); });
-            rightBtn.addEventListener('mousedown', () => setRight(true));
-            rightBtn.addEventListener('mouseup', () => setRight(false));
-            rightBtn.addEventListener('mouseleave', () => setRight(false));
-        }
+        this.bindMobileButton('.left-btn', 'mobileLeft');
+        this.bindMobileButton('.right-btn', 'mobileRight');
 
         document.getElementById('startButton').addEventListener('click', () => this.game.startGame());
+    }
+
+    bindMobileButton(selector, direction) {
+        const button = document.querySelector(selector);
+        const release = () => { this[direction] = false; };
+        button.addEventListener('pointerdown', (event) => {
+            const { game } = this;
+            if (event.button !== 0 || game.paused || game.silenceMode) return;
+            this.mouseX = null;
+            this[direction] = true;
+        });
+        button.addEventListener('pointerup', release);
+        button.addEventListener('pointercancel', release);
+        button.addEventListener('pointerleave', release);
     }
 }

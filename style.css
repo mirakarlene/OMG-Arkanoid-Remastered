@@ -162,6 +162,7 @@ body, html {
     color: white;
     font-size: 2rem;
     padding: 0.8rem;
+    touch-action: none;
     cursor: pointer;
     box-shadow: 0 0 10px #8a2be2;
 }

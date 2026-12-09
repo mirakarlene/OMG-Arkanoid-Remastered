@@ -30,15 +30,10 @@ export class Paddle {
             effectiveWidth = 150;
         }
         const input = this.game.input;
-        if (input.rightPressed && this.x < this.game.canvas.width - effectiveWidth) this.x += effectiveSpeed;
-        if (input.leftPressed && this.x > 0) this.x -= effectiveSpeed;
-        if (input.mobileRight && this.x < this.game.canvas.width - effectiveWidth) this.x += effectiveSpeed;
-        if (input.mobileLeft && this.x > 0) this.x -= effectiveSpeed;
-
-        if (input.mouseX !== null && !this.game.paused && this.game.gameStarted && !this.game.gameOver && !this.game.levelComplete && !this.game.silenceMode) {
-            let targetX = input.mouseX - effectiveWidth / 2;
-            targetX = Math.max(0, Math.min(this.game.canvas.width - effectiveWidth, targetX));
-            this.x = targetX;
-        }
+        const right = input.rightPressed || input.mobileRight;
+        const left = input.leftPressed || input.mobileLeft;
+        const movement = (Number(right) - Number(left)) * effectiveSpeed;
+        const targetX = input.mouseX === null ? this.x + movement : input.mouseX - effectiveWidth / 2;
+        this.x = Math.max(0, Math.min(this.game.canvas.width - effectiveWidth, targetX));
     }
 }
