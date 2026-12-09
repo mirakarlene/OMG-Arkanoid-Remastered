@@ -94,6 +94,7 @@ export class Game {
 
         this.levelTimerValue = 5;
         this.levelTimerRequest = null;
+        this.scoreAnimations = new Map();
 
         this.loadLevel(this.level);
         this.initBall();
@@ -135,9 +136,10 @@ export class Game {
                 const json = codeInput.value.trim();
                 if (!json) return;
                 const blocks = JSON.parse(json);
-                this.importLevel(blocks);
-                importArea.style.display = 'none';
-                codeInput.value = '';
+                if (this.importLevel(blocks)) {
+                    importArea.style.display = 'none';
+                    codeInput.value = '';
+                }
             } catch (e) {
                 alert('Ошибка парсинга JSON: ' + e.message);
             }
@@ -151,8 +153,9 @@ export class Game {
                     return;
                 }
                 const blocks = JSON.parse(text);
-                this.importLevel(blocks);
-                importArea.style.display = 'none';
+                if (this.importLevel(blocks)) {
+                    importArea.style.display = 'none';
+                }
             } catch (e) {
                 if (e.name === 'NotAllowedError') {
                     alert('Нет разрешения на чтение буфера обмена. Вставьте вручную через кнопку "Ручной ввод".');
@@ -166,23 +169,35 @@ export class Game {
     }
 
     importLevel(blocksArray) {
-        if (!Array.isArray(blocksArray)) {
-            alert('Данные должны быть массивом');
-            return;
+        if (this.levelComplete || this.gameOver) {
+            alert('Загружайте уровни до начала игры или во время партии.');
+            return false;
         }
+        if (!Array.isArray(blocksArray) || blocksArray.length === 0) {
+            alert('Уровень должен содержать непустой массив блоков.');
+            return false;
+        }
+
         const newBricks = [];
-        for (let b of blocksArray) {
-            if (!b.x || !b.y || !b.width || !b.height || !b.type) {
-                alert('Каждый блок должен содержать x, y, width, height, type');
-                return;
+        for (const [index, block] of blocksArray.entries()) {
+            const { x, y, width, height, type, color } = block ?? {};
+            const hits = block?.hits ?? 1;
+            const shape = block?.shape ?? 'rect';
+            const dimensions = [x, y, width, height];
+            if (!dimensions.every(Number.isFinite) || width <= 0 || height <= 0 ||
+                !Number.isSafeInteger(hits) || hits < 1 ||
+                typeof type !== 'string' || !type.trim() ||
+                typeof shape !== 'string' || !shape.trim() ||
+                (color != null && typeof color !== 'string')) {
+                alert("Некорректный блок №" + (index + 1) + ". Проверьте координаты, размеры, тип и свойства блока.");
+                return false;
             }
-            const shape = b.shape || 'rect';
-            const brick = new Brick(b.x, b.y, b.width, b.height, b.type, b.hits || 1, b.color, shape);
-            newBricks.push(brick);
+            newBricks.push(new Brick(x, y, width, height, type, hits, color, shape));
         }
+
         this.bricks = newBricks;
-        this.levelComplete = false;
-        this.createScorePopup(this.canvas.width/2, 100, 'УРОВЕНЬ ЗАГРУЖЕН');
+        this.createScorePopup(this.canvas.width / 2, 100, 'УРОВЕНЬ ЗАГРУЖЕН');
+        return true;
     }
 
     initBall() {
@@ -209,11 +224,11 @@ export class Game {
      * Обновление UI счета
      */
     updateScore() {
-        this.globalScoreEl.textContent = this.globalScore;
-        this.localScoreEl.textContent = this.localScore;
+        this.renderScore(this.globalScoreEl, this.globalScore);
+        this.renderScore(this.localScoreEl, this.localScore);
         this.levelEl.textContent = this.level;
         this.livesEl.textContent = this.lives;
-        this.moneyEl.textContent = this.money;
+        this.renderScore(this.moneyEl, this.money);
     }
 
     startLevelTimer() {
@@ -419,19 +434,20 @@ export class Game {
     }
 
     startGame() {
+        if (this.gameOver || this.levelComplete) return;
         if (!this.gameStarted) {
             this.gameStarted = true;
             this.paused = false;
             document.getElementById('pauseOverlay').classList.add('hidden');
             this.startLevelTimer();
-        } else if (this.paused && !this.gameOver) {
+        } else if (this.paused) {
             this.paused = false;
             document.getElementById('pauseOverlay').classList.add('hidden');
         }
     }
 
     togglePause() {
-        if (this.gameOver || !this.gameStarted) return;
+        if (this.gameOver || this.levelComplete || !this.gameStarted) return;
         this.paused = !this.paused;
         if (this.paused) {
             document.getElementById('pauseOverlay').classList.remove('hidden');
@@ -441,12 +457,8 @@ export class Game {
     }
 
     addScore(points, isYellow = false) {
-        const target = this.localScore + points;
-        this.animateNumber(this.localScore, target, (val) => {
-            this.localScore = val;
-            this.localScoreEl.textContent = val;
-        }, 200);
         this.localScore += points;
+        this.renderScore(this.localScoreEl, this.localScore, 200);
         if (isYellow) {
             this.yellowBlocksDestroyed++;
         }
@@ -461,35 +473,30 @@ export class Game {
         this.updateScore();
     }
 
-    animateNumber(start, end, callback, duration = 200) {
+    renderScore(element, value, duration = 0) {
+        const previousFrame = this.scoreAnimations.get(element);
+        if (previousFrame !== undefined) {
+            cancelAnimationFrame(previousFrame);
+            this.scoreAnimations.delete(element);
+        }
+
+        const start = Number(element.textContent);
+        if (!duration || start === value) {
+            element.textContent = value;
+            return;
+        }
+
         const startTime = performance.now();
-        const change = end - start;
         const animate = (now) => {
-            const elapsed = now - startTime;
-            const progress = Math.min(elapsed / duration, 1);
-            const current = Math.floor(start + change * progress);
-            callback(current);
-            if (progress < 1) {
-                requestAnimationFrame(animate);
+            const progress = Math.min(1, Math.max(0, (now - startTime) / duration));
+            element.textContent = Math.floor(start + (value - start) * progress);
+            if (progress === 1) {
+                this.scoreAnimations.delete(element);
             } else {
-                callback(end);
+                this.scoreAnimations.set(element, requestAnimationFrame(animate));
             }
         };
-        requestAnimationFrame(animate);
-    }
-
-    animateMoney(target) {
-        this.animateNumber(this.money, target, (val) => {
-            this.money = val;
-            this.moneyEl.textContent = val;
-        }, 500);
-    }
-
-    animateGlobalScore(target) {
-        this.animateNumber(this.globalScore, target, (val) => {
-            this.globalScore = val;
-            this.globalScoreEl.textContent = val;
-        }, 500);
+        this.scoreAnimations.set(element, requestAnimationFrame(animate));
     }
 
     /**
@@ -522,6 +529,8 @@ export class Game {
     showLevelCompleteOverlay() {
         const bonuses = this.calculateBonuses();
         const totalBonusMoney = this.calculateTotalBonus(bonuses);
+        this.money += totalBonusMoney;
+        this.globalScore += this.localScore;
         
         this.setupLevelCompleteOverlay(bonuses, totalBonusMoney);
         this.startLevelCompleteTimer();
@@ -624,6 +633,10 @@ export class Game {
     animateTextTyping(text, element, onComplete) {
         let i = 0;
         const typingInterval = setInterval(() => {
+            if (!this.levelComplete) {
+                clearInterval(typingInterval);
+                return;
+            }
             element.textContent += text[i];
             i++;
             if (i >= text.length) {
@@ -642,6 +655,7 @@ export class Game {
     animateBonuses(bonuses, container, totalBonusMoney) {
         let bonusIndex = 0;
         const showNextBonus = () => {
+            if (!this.levelComplete) return;
             if (bonusIndex < bonuses.length) {
                 const b = bonuses[bonusIndex];
                 const div = document.createElement('div');
@@ -668,10 +682,8 @@ export class Game {
         totalDiv.innerHTML = `ИТОГО: +${totalBonusMoney}$`;
         container.appendChild(totalDiv);
 
-        const targetMoney = this.money + totalBonusMoney;
-        const targetGlobalScore = this.globalScore + this.localScore;
-        this.animateMoney(targetMoney);
-        this.animateGlobalScore(targetGlobalScore);
+        this.renderScore(this.moneyEl, this.money, 500);
+        this.renderScore(this.globalScoreEl, this.globalScore, 500);
     }
 
     /**

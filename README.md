@@ -1,2 +1,15 @@
-# Orbital-Mechanics-Galaxy
-Arkanoid web game on raw JavaScript
+# OMG-Arkanoid: Orbital Mechanics Galaxy
+
+Браузерный арканоид на JavaScript и Canvas.
+
+## Локальный запуск
+
+Установите Node.js. Выполните команду из папки репозитория.
+
+```powershell
+node .\server.mjs
+```
+
+Откройте [http://localhost:8000](http://localhost:8000). Устанавливать npm-пакеты не нужно. Чтобы остановить сервер, нажмите `Ctrl+C` в терминале.
+
+Нажмите «Начать игру» или `Пробел`. Управляйте платформой мышью, стрелками `←` / `→` или экранными кнопками на мобильном устройстве. Клавиша `P` включает и выключает паузу.
