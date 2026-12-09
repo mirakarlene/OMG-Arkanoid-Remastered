@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 
 const host = '127.0.0.1';
-const port = 8000;
+const port = Number(process.env.ARKANOID_PORT ?? 8000);
 const contentTypes = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -38,6 +38,20 @@ const server = createServer(async (request, response) => {
     response.end(content);
 });
 
-server.listen(port, host, () => {
-    console.log(`Игра доступна по адресу http://localhost:${port}`);
-});
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error('Укажите в ARKANOID_PORT целое число от 1 до 65535.');
+    process.exitCode = 1;
+} else {
+    const url = `http://${host}:${port}`;
+    server.once('error', (error) => {
+        if (error.code === 'EADDRINUSE') {
+            console.error(`Порт ${port} занят. Укажите свободный порт в ARKANOID_PORT и запустите сервер снова.`);
+        } else {
+            console.error(`Не удалось запустить сервер по адресу ${url}. ${error.message}`);
+        }
+        process.exitCode = 1;
+    });
+    server.listen(port, host, () => {
+        console.log(`Игра доступна по адресу ${url}`);
+    });
+}
