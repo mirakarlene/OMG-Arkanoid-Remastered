@@ -19,15 +19,20 @@ export class Paddle {
         this.speed = CONFIG.paddle.speed;
     }
 
+    get effectiveWidth() {
+        if (this.game.paddleEffectTimer > 0) {
+            if (this.game.paddleEffect === 'flame') return 150;
+            if (this.game.paddleEffect === 'plasma') return 70;
+        }
+        return this.width;
+    }
+
     move() {
         if (this.game.silenceMode) return;
         let effectiveSpeed = this.speed;
-        let effectiveWidth = this.width;
+        const effectiveWidth = this.effectiveWidth;
         if (this.game.paddleEffect === 'plasma' && this.game.paddleEffectTimer > 0) {
             effectiveSpeed = 4;
-        }
-        if (this.game.paddleEffect === 'flame' && this.game.paddleEffectTimer > 0) {
-            effectiveWidth = 150;
         }
         const input = this.game.input;
         const right = input.rightPressed || input.mobileRight;
