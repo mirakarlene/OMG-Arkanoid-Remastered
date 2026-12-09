@@ -23,16 +23,17 @@
                 <div class="deco-left"></div>
                 <div class="deco-right"></div>
 
-                <div id="pauseOverlay" class="overlay">
-                    <div class="title">OMG-Arkanoid: Orbital Mechanics Galaxy</div>
-                    <div class="instruction">Нажмите пробел или кнопку</div>
-                    <button class="btn" id="startButton">НАЧАТЬ ИГРУ</button>
+                <div id="pauseOverlay" class="overlay hidden">
+                    <h2 class="title">Пауза</h2>
+                    <div class="instruction">Нажмите пробел, чтобы продолжить</div>
+                    <button class="btn" type="button" id="resumeButton">Продолжить</button>
                 </div>
 
-                <div id="levelCompleteOverlay" class="overlay hidden">
-                    <div class="typing-text" id="levelCompleteText"></div>
-                    <div id="bonusContainer" class="bonus-overlay"></div>
-                    <div class="instruction">Следующий уровень через: <span id="levelTimer">5</span></div>
+                <div id="levelCompleteOverlay" class="overlay hidden" role="dialog" aria-labelledby="levelCompleteText">
+                    <h2 class="title" id="levelCompleteText">Уровень пройден</h2>
+                    <ul id="bonusContainer" class="bonus-overlay"></ul>
+                    <p class="bonus-total">Всего <strong id="levelBonusTotal"></strong></p>
+                    <p class="instruction">Следующий уровень через <span id="levelTimer">5</span> с</p>
                 </div>
 
                 <div id="gameOverOverlay" class="overlay hidden" role="dialog" aria-labelledby="gameOverTitle">
@@ -41,10 +42,12 @@
                     <button class="btn" type="button" id="restartButton">ИГРАТЬ СНОВА</button>
                 </div>
 
-                <div id="levelStartOverlay" class="level-start-overlay" style="display: none;">
-                    <div class="level-start-box" id="levelStartBox">
-                        <div id="levelStartTheme">Лунное затмение</div>
-                        <span id="levelStartNumber">Ур. 1</span>
+                <div id="levelStartOverlay" class="overlay launch-overlay hidden" role="dialog" aria-labelledby="levelStartTheme">
+                    <div class="launch-card">
+                        <h2 class="title" id="levelStartTheme">Лунное затмение</h2>
+                        <p class="instruction">Уровень <span id="levelStartNumber">1</span></p>
+                        <p class="instruction">Направьте шар кликом по полю или нажмите пробел</p>
+                        <button class="btn" type="button" id="startButton">Запустить шар</button>
                     </div>
                 </div>
             </div>

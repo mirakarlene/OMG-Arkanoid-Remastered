@@ -32,13 +32,13 @@ export class Items {
         if (kind === 'heart') {
             game.lives++;
             game.updateScore();
-            game.createScorePopup(x, item.y, '❤️');
+            game.createScorePopup(x, item.y, 'Дополнительная жизнь');
         } else if (kind === 'penalty') {
             game.loseLife();
-            game.createScorePopup(x, item.y, '-1');
+            game.createScorePopup(x, item.y, 'Минус жизнь', 'penalty');
         } else {
             game.shieldCount++;
-            game.createScorePopup(x, item.y, '🛡️+1 (' + game.shieldCount + ')');
+            game.createScorePopup(x, item.y, 'Заряды щита ' + game.shieldCount);
         }
     }
 }

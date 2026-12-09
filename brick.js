@@ -202,6 +202,14 @@ export class Brick {
         return vertices;
     }
 
+    boundsAt(x = this.x, y = this.y) {
+        const top = this.shape === 'semicircle' ? -Math.min(this.width / 2, this.height) : this.geometry.minY;
+        return {
+            left: x + this.geometry.minX, right: x + this.geometry.maxX,
+            top: y + top, bottom: y + this.geometry.maxY,
+        };
+    }
+
     sweepBall(ball, dx, dy, bounds) {
         const { minX, minY, maxX, maxY } = this.geometry;
         if (bounds.maxX < this.x + minX || bounds.minX > this.x + maxX ||

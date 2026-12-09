@@ -149,10 +149,10 @@ export class Renderer {
     drawBalls() {
         const ctx = this.ctx;
         this.game.balls.forEach(b => {
-            if (b.lightMode) this.drawLightTail(b);
-            if (b.flameMode) this.drawFlameTail(b);
-            if (b.plasmaMode) this.drawPlasmaTail(b);
-            if (b.goldMode) this.drawGoldTail(b);
+            if (b.lightMode) this.drawTail(b.lightTail, '#eefaff');
+            if (b.flameMode) this.drawTail(b.flameTail, '#ffb971');
+            if (b.plasmaMode) this.drawTail(b.plasmaTail, '#9a99ff');
+            if (b.goldMode) this.drawTail(b.goldTail, '#ffe08b');
             
             // Определяем радиус с учетом пульсации для кислого шара
             let radius = b.radius;
@@ -171,6 +171,16 @@ export class Renderer {
             ctx.fill();
             ctx.shadowBlur = 0;
             
+            if (b.temporalMode) this.drawChronoRing(b.x, b.y, radius + 5);
+            if (this.game.awaitingLaunch) {
+                ctx.beginPath();
+                ctx.moveTo(b.x - 6, this.game.paddle.y + 2);
+                ctx.lineTo(b.x + 6, this.game.paddle.y + 2);
+                ctx.strokeStyle = '#baf7ff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
             if (b.blackMode) {
                 ctx.beginPath();
                 ctx.arc(b.x, b.y, b.radius + 1, 0, 2*Math.PI);
@@ -181,41 +191,33 @@ export class Renderer {
         });
     }
 
-    drawLightTail(b) {
+    drawTail(particles, fallbackColor) {
         const ctx = this.ctx;
-        b.lightTail.forEach(p => {
-            ctx.fillStyle = `rgba(255,255,255,${p.life})`;
-            ctx.shadowColor = '#FFF';
-            ctx.shadowBlur = 8;
-            ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
-        });
+        ctx.save();
+        for (const particle of particles) {
+            ctx.globalAlpha = Math.min(1, particle.life) * 0.85;
+            ctx.fillStyle = particle.color || fallbackColor;
+            ctx.beginPath();
+            ctx.arc(particle.x, particle.y, particle.size / 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
     }
-    drawFlameTail(b) {
+
+    drawChronoRing(x, y, radius) {
         const ctx = this.ctx;
-        b.flameTail.forEach(p => {
-            ctx.fillStyle = `rgba(${p.color === '#FF4500' ? '255,69,0' : '255,215,0'},${p.life})`;
-            ctx.shadowColor = '#FF8C00';
-            ctx.shadowBlur = 10;
-            ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
-        });
-    }
-    drawPlasmaTail(b) {
-        const ctx = this.ctx;
-        b.plasmaTail.forEach(p => {
-            ctx.fillStyle = `rgba(${p.color === '#4169E1' ? '65,105,225' : '30,144,255'},${p.life})`;
-            ctx.shadowColor = '#4169E1';
-            ctx.shadowBlur = 8;
-            ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
-        });
-    }
-    drawGoldTail(b) {
-        const ctx = this.ctx;
-        b.goldTail.forEach(p => {
-            ctx.fillStyle = `rgba(255,215,0,${p.life})`;
-            ctx.shadowColor = '#FFD700';
-            ctx.shadowBlur = 8;
-            ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
-        });
+        ctx.save();
+        ctx.strokeStyle = '#c6fbff';
+        ctx.shadowColor = '#68eafa';
+        ctx.shadowBlur = 7;
+        ctx.lineWidth = 1.6;
+        const angle = this.time * 2;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, angle, angle + Math.PI * 0.72);
+        ctx.moveTo(x + radius * Math.cos(angle + Math.PI), y + radius * Math.sin(angle + Math.PI));
+        ctx.arc(x, y, radius, angle + Math.PI, angle + Math.PI * 1.72);
+        ctx.stroke();
+        ctx.restore();
     }
 
     strokeBlackBlock(ctx, brick) {
@@ -624,6 +626,8 @@ export class Renderer {
             ctx.fillText(hits, x + width/2, y + height/2);
         }
 
+        if (type === 'chrono') this.drawChronoRing(x + width / 2, y + height / 2, Math.min(width, height) * 0.43);
+
         if (type === 'lamp') {
             ctx.save();
             ctx.translate(x + width/2, y + height/2);
@@ -664,22 +668,55 @@ export class Renderer {
         this.game.shields.forEach(s => {
             ctx.save(); ctx.translate(s.x + s.width/2, s.y + s.height/2);
             ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.shadowColor = '#FFF'; ctx.shadowBlur = 10; ctx.fillRect(-10,-10,20,20); ctx.shadowBlur = 0;
-            ctx.fillStyle = '#4169E1'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🛡️',0,0); ctx.restore();
+            ctx.fillStyle = '#4169e1';
+            ctx.beginPath();
+            ctx.moveTo(0, -7);
+            ctx.lineTo(6, -4);
+            ctx.quadraticCurveTo(6, 3, 0, 7);
+            ctx.quadraticCurveTo(-6, 3, -6, -4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
         });
     }
 
     drawParticles() {
         const ctx = this.ctx;
         this.game.particles.forEach(p => {
-            ctx.fillStyle = p.color; ctx.globalAlpha = p.life; ctx.shadowColor = p.color; ctx.shadowBlur = 8; ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
+            ctx.globalAlpha = Math.min(1, p.life);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(0, p.size / 2), 0, Math.PI * 2);
+            ctx.fill();
         });
         ctx.globalAlpha = 1; ctx.shadowBlur = 0;
     }
 
     drawScorePopups() {
-        const ctx = this.ctx;
-        this.game.scorePopups.forEach(s => {
-            ctx.font = 'bold 20px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(255,215,0,${s.life})`; ctx.fillText(`+${s.value}`, s.x, s.y);
-        });
+        const { ctx, game } = this;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const popup of game.scorePopups) {
+            const points = typeof popup.value === 'number';
+            const label = points && popup.value > 0 ? '+' + popup.value : String(popup.value);
+            const color = popup.tone === 'penalty' ? '#ff9eb2' : popup.tone === 'score' ? '#ffe29e' : '#baf6ff';
+            ctx.font = points ? '700 24px Segoe UI, sans-serif' : '600 23px Segoe UI, sans-serif';
+            const width = Math.min(game.canvas.width - 12, Math.ceil(ctx.measureText(label).width) + 24);
+            const left = Math.max(6, Math.min(game.canvas.width - width - 6, popup.x - width / 2));
+            const top = Math.max(6, Math.min(game.canvas.height - 42, popup.y - 17));
+            ctx.globalAlpha = Math.min(1, popup.life * 2.4);
+            ctx.fillStyle = 'rgba(17, 20, 38, 0.92)';
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(left, top, width, 34, 11);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = color;
+            ctx.fillText(label, left + width / 2, top + 17, width - 16);
+        }
+        ctx.restore();
     }
+
 }

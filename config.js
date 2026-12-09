@@ -27,5 +27,3 @@ export const CONFIG = {
         highSpeed: 50
     }
 };
-
-export const THEME_NAME = 'Лунное затмение';

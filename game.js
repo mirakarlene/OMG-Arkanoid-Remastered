@@ -1,4 +1,5 @@
-import { CONFIG, THEME_NAME } from './config.js';
+import { CONFIG } from './config.js';
+import { calculateLevelBonuses, createLevelStats } from './levelBonuses.js';
 import { Paddle } from './paddle.js';
 import { Ball } from './ball.js';
 import { Brick } from './brick.js';
@@ -48,6 +49,8 @@ export class Game {
         this.paused = true;
         this.gameStarted = false;
         this.levelComplete = false;
+        this.awaitingLaunch = false;
+        this.resultTimeRemaining = 0;
 
         this.money = 0;
         this.levelTimeSeconds = 0;
@@ -67,15 +70,7 @@ export class Game {
         this.lowBlockActive = false;
         this.lowBlockTriggered = false;
 
-        // Статистика для бонусов
-        this.yellowBlocksDestroyed = 0;
-        this.livesLostThisLevel = false;
-        this.ballsLostThisLevel = false;
-        this.extraBallCount = 0;
-        this.goldenBallPresent = false;
-        this.blackBallPresent = false;
-        this.highSpeedBalls = false;
-        this.sourHomingActivated = false;
+        this.levelStats = createLevelStats();
     }
 
     /**
@@ -98,12 +93,10 @@ export class Game {
         this.effectManager = new EffectManager(this);
         this.items = new Items(this);
 
-        this.levelTimerValue = 5;
-        this.levelTimerRequest = null;
         this.scoreAnimations = new Map();
 
         this.loadLevel(this.level);
-        this.initBall();
+        this.prepareLaunch();
     }
 
     /**
@@ -120,7 +113,6 @@ export class Game {
      */
     startGameLoop() {
         this.updateScore();
-        this.showLevelStartAnimation();
         this.gameLoop = this.gameLoop.bind(this);
         requestAnimationFrame(this.gameLoop);
     }
@@ -197,32 +189,40 @@ export class Game {
                 alert("Некорректный блок №" + (index + 1) + ". Проверьте координаты, размеры, тип и свойства блока.");
                 return false;
             }
-            newBricks.push(new Brick(x, y, width, height, type, hits, color, shape));
+            const brick = new Brick(x, y, width, height, type, hits, color, shape);
+            if (type === 'chrono') {
+                const bounds = brick.boundsAt();
+                if (bounds.left < 0 || bounds.top < 0 || bounds.right > this.canvas.width || bounds.bottom > this.canvas.height) {
+                    alert('Хроноблок №' + (index + 1) + ' должен целиком помещаться на поле.');
+                    return false;
+                }
+            }
+            newBricks.push(brick);
         }
 
         this.bricks = newBricks;
-        this.createScorePopup(this.canvas.width / 2, 100, 'УРОВЕНЬ ЗАГРУЖЕН');
+        this.createScorePopup(this.canvas.width / 2, 100, 'Уровень загружен');
         return true;
     }
 
-    initBall() {
-        const ball = new Ball(
-            this.canvas.width / 2,
-            this.canvas.height - 50,
-            CONFIG.ball.speed * (Math.random() > 0.5 ? 1 : -1),
-            -CONFIG.ball.speed,
-            this
-        );
-        ball.active = true;
-        if (this.giantBallTimer > 0) {
-            ball.radius = 40;
-        }
-        this.balls = [ball];
-    }
-
-    resetBall() {
-        this.initBall();
+    prepareLaunch() {
         this.paddle.resetPosition();
+        this.input.clearMovement();
+        const width = this.paddle.effectiveWidth;
+        const center = this.paddle.x + width / 2;
+        this.launchOffset = width * (this.level % 2 ? 0.18 : -0.18);
+        const ball = new Ball(center + this.launchOffset, this.paddle.y, 0, 0, this);
+        if (this.giantBallTimer > 0) ball.radius = 40;
+        ball.y -= ball.radius;
+        this.balls = [ball];
+        this.awaitingLaunch = true;
+        this.paused = true;
+        this.accumulatedTime = 0;
+        document.getElementById('levelStartTheme').textContent = this.levelManager.layout(this.level).title;
+        document.getElementById('levelStartNumber').textContent = this.level;
+        document.getElementById('pauseOverlay').classList.add('hidden');
+        document.getElementById('levelStartOverlay').classList.remove('hidden');
+        document.getElementById('startButton').focus({ preventScroll: true });
     }
 
     /**
@@ -252,49 +252,25 @@ export class Game {
         this.bricks = this.levelManager.loadLevel(levelNum);
     }
 
-    showLevelStartAnimation() {
-        const overlay = document.getElementById('levelStartOverlay');
-        const themeSpan = document.getElementById('levelStartTheme');
-        const levelSpan = document.getElementById('levelStartNumber');
-        themeSpan.textContent = THEME_NAME;
-        levelSpan.textContent = `Ур. ${this.level}`;
-        overlay.style.display = 'flex';
-        setTimeout(() => {
-            overlay.style.display = 'none';
-        }, 2800);
-    }
-
     nextLevel() {
+        if (!this.levelComplete) return;
         this.level++;
         this.resetLevelState();
         this.loadLevel(this.level);
-        this.initBall();
-        this.resetLevelTimer();
-        document.getElementById('levelCompleteOverlay').classList.add('hidden');
-        this.showLevelStartAnimation();
+        this.prepareLaunch();
     }
 
-    /**
-     * Сброс состояния уровня
-     */
     resetLevelState() {
         this.levelComplete = false;
-        this.paused = false;
+        this.resultTimeRemaining = 0;
+        this.localScore = 0;
+        this.levelStats = createLevelStats();
+        this.resetLevelTimer();
         this.resetEffects();
         this.clearItems();
         this.particles = [];
         this.scorePopups = [];
-        
-        // Сброс статистики уровня
-        this.yellowBlocksDestroyed = 0;
-        this.livesLostThisLevel = false;
-        this.ballsLostThisLevel = false;
-        this.extraBallCount = 0;
-        this.goldenBallPresent = false;
-        this.blackBallPresent = false;
-        this.highSpeedBalls = false;
-        this.sourHomingActivated = false;
-        this.localScore = 0;
+        document.getElementById('levelCompleteOverlay').classList.add('hidden');
         this.updateScore();
     }
 
@@ -320,77 +296,69 @@ export class Game {
     }
 
     gameOverHandler() {
+        const finalScore = this.globalScore + (this.levelComplete ? 0 : this.localScore);
         this.gameOver = true;
         this.paused = true;
-        document.getElementById('finalScoreDisplay').textContent = this.globalScore + this.localScore;
+        this.awaitingLaunch = false;
+        this.resultTimeRemaining = 0;
+        this.input.clearMovement();
+        document.getElementById('levelCompleteOverlay').classList.add('hidden');
+        document.getElementById('levelStartOverlay').classList.add('hidden');
+        document.getElementById('pauseOverlay').classList.add('hidden');
+        document.getElementById('finalScoreDisplay').textContent = finalScore;
         document.getElementById('gameOverOverlay').classList.remove('hidden');
-        document.getElementById('restartButton').focus();
+        document.getElementById('restartButton').focus({ preventScroll: true });
     }
 
     restart() {
         this.globalScore = 0;
-        this.localScore = 0;
         this.level = 1;
         this.lives = 3;
         this.money = 0;
-        this.resetLevelTimer();
         this.gameOver = false;
-        this.paused = true;
         this.gameStarted = false;
-        this.levelComplete = false;
-        
-        this.resetEffects();
-        this.clearItems();
-        this.particles = [];
-        this.scorePopups = [];
-        
+        this.resetLevelState();
         this.loadLevel(this.level);
-        this.initBall();
-        this.updateScore();
-        document.getElementById('levelCompleteOverlay').classList.add('hidden');
-        document.getElementById('pauseOverlay').classList.remove('hidden');
         document.getElementById('gameOverOverlay').classList.add('hidden');
-        this.showLevelStartAnimation();
-        
-        // Сброс статистики уровня
-        this.yellowBlocksDestroyed = 0;
-        this.livesLostThisLevel = false;
-        this.ballsLostThisLevel = false;
-        this.extraBallCount = 0;
-        this.goldenBallPresent = false;
-        this.blackBallPresent = false;
-        this.highSpeedBalls = false;
-        this.sourHomingActivated = false;
+        this.prepareLaunch();
     }
 
-    startGame() {
+    startGame(aimX) {
         if (this.gameOver || this.levelComplete) return;
-        if (!this.gameStarted) {
+        if (this.awaitingLaunch) {
+            const halfWidth = this.paddle.effectiveWidth / 2;
+            const center = this.paddle.x + halfWidth;
+            const maxOffset = halfWidth * 0.8;
+            const offset = Number.isFinite(aimX)
+                ? Math.max(-maxOffset, Math.min(maxOffset, aimX - center)) : this.launchOffset;
+            const angle = offset / halfWidth * Math.PI / 3;
+            const speed = CONFIG.ball.speed * Math.SQRT2;
+            const ball = this.balls[0];
+            ball.x = center + offset;
+            ball.speedX = Math.sin(angle) * speed;
+            ball.speedY = -Math.cos(angle) * speed;
+            this.awaitingLaunch = false;
             this.gameStarted = true;
-            this.paused = false;
-            document.getElementById('pauseOverlay').classList.add('hidden');
-            this.resetLevelTimer();
-        } else if (this.paused) {
-            this.paused = false;
-            document.getElementById('pauseOverlay').classList.add('hidden');
+            this.accumulatedTime = 0;
+            document.getElementById('levelStartOverlay').classList.add('hidden');
         }
+        this.paused = false;
+        document.getElementById('pauseOverlay').classList.add('hidden');
     }
 
     togglePause() {
-        if (this.gameOver || this.levelComplete || !this.gameStarted) return;
+        if (this.gameOver || this.levelComplete || this.awaitingLaunch || !this.gameStarted) return;
         this.paused = !this.paused;
-        if (this.paused) {
-            document.getElementById('pauseOverlay').classList.remove('hidden');
-        } else {
-            document.getElementById('pauseOverlay').classList.add('hidden');
-        }
+        this.input.clearMovement();
+        document.getElementById('pauseOverlay').classList.toggle('hidden', !this.paused);
+        if (this.paused) document.getElementById('resumeButton').focus({ preventScroll: true });
     }
 
     addScore(points, isYellow = false) {
         this.localScore += points;
         this.renderScore(this.localScoreEl, this.localScore, 200);
         if (isYellow) {
-            this.yellowBlocksDestroyed++;
+            this.levelStats.yellowBlocks++;
         }
     }
 
@@ -399,7 +367,7 @@ export class Game {
      */
     loseLife() {
         this.lives = Math.max(0, this.lives - 1);
-        this.livesLostThisLevel = true;
+        this.levelStats.livesLost++;
         this.updateScore();
         if (this.lives === 0) this.gameOverHandler();
     }
@@ -430,220 +398,60 @@ export class Game {
         this.scoreAnimations.set(element, requestAnimationFrame(animate));
     }
 
-    /**
-     * Проверка завершения уровня и отображение бонусов
-     */
     checkLevelComplete() {
-        if (this.bricks.every(b => !b.active) && !this.levelComplete && !this.gameOver) {
-            this.levelComplete = true;
-            this.paused = true;
-            
-            this.collectLevelStatistics();
-            this.showLevelCompleteOverlay();
-        }
-    }
+        if (!this.isPlaying || this.bricks.some(brick => brick.active)) return false;
 
-    /**
-     * Сбор статистики уровня для расчета бонусов
-     */
-    collectLevelStatistics() {
-        this.extraBallCount = Math.max(0, this.balls.length - 1);
-        this.goldenBallPresent = this.balls.some(b => b.goldMode);
-        this.blackBallPresent = this.balls.some(b => b.blackMode);
-        this.highSpeedBalls = this.balls.some(b => Math.hypot(b.speedX, b.speedY) > 8);
-    }
-
-    /**
-     * Отображение экрана завершения уровня
-     */
-    showLevelCompleteOverlay() {
-        const bonuses = this.calculateBonuses();
-        const totalBonusMoney = this.calculateTotalBonus(bonuses);
-        this.money += totalBonusMoney;
-        this.globalScore += this.localScore;
-        
-        this.setupLevelCompleteOverlay(bonuses, totalBonusMoney);
-        this.startLevelCompleteTimer();
-    }
-
-    /**
-     * Расчет бонусов за уровень
-     * @returns {Array} Массив бонусов
-     */
-    calculateBonuses() {
-        const bonuses = [];
-        
-        bonuses.push({ name: 'Прохождение уровня', value: CONFIG.bonuses.levelComplete });
-        
-        if (this.levelTimeSeconds < 30) {
-            bonuses.push({ name: 'Меньше 30 секунд', value: CONFIG.bonuses.under30sec });
-        } else if (this.levelTimeSeconds < 60) {
-            bonuses.push({ name: 'Меньше минуты', value: CONFIG.bonuses.under60sec });
-        }
-
-        if (!this.sourHomingActivated) {
-            bonuses.push({ name: 'Без кислого гоминга', value: CONFIG.bonuses.noSourHoming });
-        }
-
-        if (this.yellowBlocksDestroyed > 0) {
-            const yellowBonus = this.yellowBlocksDestroyed * CONFIG.bonuses.perYellowBlock;
-            bonuses.push({ name: `Жёлтые блоки (${this.yellowBlocksDestroyed})`, value: yellowBonus });
-        }
-
-        if (this.extraBallCount > 0) {
-            const extraBonus = this.extraBallCount * CONFIG.bonuses.extraBall;
-            bonuses.push({ name: `Лишние шары (${this.extraBallCount})`, value: extraBonus });
-        }
-
-        if (this.goldenBallPresent) {
-            bonuses.push({ name: 'Золотой шар', value: CONFIG.bonuses.goldenBall });
-        }
-
-        if (!this.livesLostThisLevel) {
-            bonuses.push({ name: 'Без потери жизни', value: CONFIG.bonuses.noLifeLost });
-        }
-
-        if (!this.ballsLostThisLevel) {
-            bonuses.push({ name: 'Без потери шаров', value: CONFIG.bonuses.noBallLost });
-        }
-
-        if (this.blackBallPresent) {
-            bonuses.push({ name: 'Чёрный шар', value: CONFIG.bonuses.blackBallPresent });
-        }
-
-        if (this.highSpeedBalls) {
-            bonuses.push({ name: 'Высокая скорость шаров', value: CONFIG.bonuses.highSpeed });
-        }
-
-        const localScoreContribution = Math.floor(this.localScore * 0.1);
-        if (localScoreContribution > 0) {
-            bonuses.push({ name: '10% от очков уровня', value: localScoreContribution });
-        }
-
-        return bonuses;
-    }
-
-    /**
-     * Расчет общей суммы бонусов
-     * @param {Array} bonuses - Массив бонусов
-     * @returns {number} Общая сумма бонусов
-     */
-    calculateTotalBonus(bonuses) {
-        return bonuses.reduce((sum, bonus) => sum + bonus.value, 0);
-    }
-
-    /**
-     * Настройка экрана завершения уровня
-     * @param {Array} bonuses - Массив бонусов
-     * @param {number} totalBonusMoney - Общая сумма бонусов
-     */
-    setupLevelCompleteOverlay(bonuses, totalBonusMoney) {
-        const overlay = document.getElementById('levelCompleteOverlay');
-        const textEl = document.getElementById('levelCompleteText');
-        const bonusContainer = document.getElementById('bonusContainer');
-        
-        bonusContainer.innerHTML = '';
-        textEl.textContent = '';
-        
-        // Анимация печатания текста "УРОВЕНЬ ПРОЙДЕН"
-        const fullText = 'УРОВЕНЬ ПРОЙДЕН!';
-        this.animateTextTyping(fullText, textEl, () => {
-            this.animateBonuses(bonuses, bonusContainer, totalBonusMoney);
+        const bonuses = calculateLevelBonuses({
+            seconds: this.levelTimeSteps / simulationRate,
+            score: this.localScore,
+            stats: this.levelStats,
+            balls: this.balls,
         });
-        
-        overlay.classList.remove('hidden');
-    }
+        const total = bonuses.reduce((sum, bonus) => sum + bonus.value, 0);
+        this.levelComplete = true;
+        this.paused = true;
+        this.money += total;
+        this.globalScore += this.localScore;
+        this.resultTimeRemaining = 5000;
 
-    /**
-     * Анимация появления текста
-     * @param {string} text - Текст для анимации
-     * @param {HTMLElement} element - Элемент для отображения текста
-     * @param {Function} onComplete - Функция, вызываемая после завершения анимации
-     */
-    animateTextTyping(text, element, onComplete) {
-        let i = 0;
-        const typingInterval = setInterval(() => {
-            if (!this.levelComplete) {
-                clearInterval(typingInterval);
-                return;
-            }
-            element.textContent += text[i];
-            i++;
-            if (i >= text.length) {
-                clearInterval(typingInterval);
-                onComplete();
-            }
-        }, 100);
-    }
-
-    /**
-     * Анимация появления бонусов
-     * @param {Array} bonuses - Массив бонусов
-     * @param {HTMLElement} container - Контейнер для бонусов
-     * @param {number} totalBonusMoney - Общая сумма бонусов
-     */
-    animateBonuses(bonuses, container, totalBonusMoney) {
-        let bonusIndex = 0;
-        const showNextBonus = () => {
-            if (!this.levelComplete) return;
-            if (bonusIndex < bonuses.length) {
-                const b = bonuses[bonusIndex];
-                const div = document.createElement('div');
-                div.className = 'bonus-item';
-                div.innerHTML = `<span>${b.name}</span><span>+${b.value}$</span>`;
-                container.appendChild(div);
-                bonusIndex++;
-                setTimeout(showNextBonus, 150);
-            } else {
-                this.showTotalBonus(totalBonusMoney, container);
-            }
-        };
-        showNextBonus();
-    }
-
-    /**
-     * Отображение итогового бонуса и запуск анимации
-     * @param {number} totalBonusMoney - Общая сумма бонусов
-     * @param {HTMLElement} container - Контейнер для бонусов
-     */
-    showTotalBonus(totalBonusMoney, container) {
-        const totalDiv = document.createElement('div');
-        totalDiv.className = 'bonus-total';
-        totalDiv.innerHTML = `ИТОГО: +${totalBonusMoney}$`;
-        container.appendChild(totalDiv);
-
+        const rows = bonuses.map(({ name, value }) => {
+            const row = document.createElement('li');
+            row.className = 'bonus-item';
+            const label = document.createElement('span');
+            label.textContent = name;
+            const amount = document.createElement('strong');
+            amount.textContent = '+' + value;
+            row.append(label, amount);
+            return row;
+        });
+        const container = document.getElementById('bonusContainer');
+        container.replaceChildren(...rows);
+        container.scrollTop = 0;
+        document.getElementById('levelBonusTotal').textContent = '+' + total;
+        document.getElementById('levelTimer').textContent = '5';
+        document.getElementById('levelCompleteOverlay').classList.remove('hidden');
         this.renderScore(this.moneyEl, this.money, 500);
         this.renderScore(this.globalScoreEl, this.globalScore, 500);
+        return true;
     }
 
-    /**
-     * Запуск таймера для перехода к следующему уровню
-     */
-    startLevelCompleteTimer() {
-        this.levelTimerValue = 5;
-        document.getElementById('levelTimer').textContent = this.levelTimerValue;
-
-        const startTime = performance.now();
-        const updateTimer = (now) => {
-            const elapsed = (now - startTime) / 1000;
-            const remaining = Math.max(0, 5 - elapsed);
-            document.getElementById('levelTimer').textContent = Math.ceil(remaining);
-            if (remaining > 0) {
-                this.levelTimerRequest = requestAnimationFrame(updateTimer);
-            } else {
-                this.nextLevel();
-            }
-        };
-        this.levelTimerRequest = requestAnimationFrame(updateTimer);
+    updateLevelResults(elapsed) {
+        if (document.hidden) return;
+        this.resultTimeRemaining = Math.max(0, this.resultTimeRemaining - Math.min(elapsed, 250));
+        const timer = document.getElementById('levelTimer');
+        const seconds = String(Math.ceil(this.resultTimeRemaining / 1000));
+        if (timer.textContent !== seconds) timer.textContent = seconds;
+        if (this.resultTimeRemaining === 0) this.nextLevel();
     }
 
     get isPlaying() {
-        return this.gameStarted && !this.paused && !this.gameOver && !this.levelComplete;
+        return this.gameStarted && !this.paused && !this.awaitingLaunch && !this.gameOver && !this.levelComplete;
     }
 
     gameLoop(now) {
         const elapsed = this.frameTime === null ? 0 : now - this.frameTime;
         this.frameTime = now;
+        if (this.levelComplete && !this.gameOver) this.updateLevelResults(elapsed);
         if (this.isPlaying) {
             this.accumulatedTime = Math.min(maxFrameTime, this.accumulatedTime + elapsed);
             while (this.isPlaying && this.accumulatedTime + 1e-6 >= simulationStep) {
@@ -666,13 +474,16 @@ export class Game {
         this.paddle.move();
         const ballCount = this.balls.length;
         for (let i = 0; i < ballCount; i++) this.collision.advanceBall(this.balls[i]);
-        if (this.balls.some(ball => !ball.active)) this.balls = this.balls.filter(ball => ball.active);
+        if (this.balls.some(ball => !ball.active)) {
+            const active = this.balls.filter(ball => ball.active);
+            this.levelStats.ballsLost += this.balls.length - active.length;
+            this.balls = active;
+        }
 
         if (this.balls.length === 0) {
-            this.ballsLostThisLevel = true;
             this.loseLife();
-            if (this.gameOver) return;
-            this.initBall();
+            if (!this.gameOver && !this.checkLevelComplete()) this.prepareLaunch();
+            return;
         }
 
         this.updateBricks();
@@ -736,7 +547,7 @@ export class Game {
         }
         if (brick.y + brick.height > this.canvas.height) {
             brick.active = false;
-            this.createScorePopup(brick.x + brick.width/2, brick.y, '💡 упала');
+            this.createScorePopup(brick.x + brick.width/2, brick.y, 'Лампа упала');
             return;
         }
     }
@@ -819,8 +630,8 @@ export class Game {
      */
     updateScorePopups() {
         this.scorePopups = this.scorePopups.filter(s => {
-            s.y -= 1.5;
-            s.life -= 0.015;
+            s.y -= 0.7;
+            s.life -= 0.014;
             return s.life > 0;
         });
     }
@@ -838,8 +649,8 @@ export class Game {
         }
     }
 
-    createScorePopup(x, y, value) {
-        this.scorePopups.push({ x, y, value, life: 1.0 });
+    createScorePopup(x, y, value, tone = typeof value === 'number' ? 'score' : 'effect') {
+        this.scorePopups.push({ x, y, value, tone, life: 1 });
     }
 
     createHeart(x, y) {

@@ -230,63 +230,35 @@ body, html {
 .import-area .btn-small:hover {
     background: #5a7ee1;
 }
-/* Анимированный блок перехода уровня */
-.level-start-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+.launch-overlay {
+    background: rgba(15, 15, 26, 0.35);
+    backdrop-filter: none;
+}
+.launch-card {
     display: flex;
-    justify-content: center;
+    flex-direction: column;
     align-items: center;
-    z-index: 200;
-    pointer-events: none;
+    max-width: min(100%, 520px);
+    gap: clamp(2px, 1.8cqmin, 12px);
+    padding: clamp(4px, 2cqmin, 18px) clamp(8px, 4cqmin, 24px);
+    border: 1px solid #786bc8;
+    border-radius: 12px;
+    background: rgba(15, 17, 34, 0.94);
 }
-.level-start-box {
-    background: linear-gradient(135deg, rgba(138,43,226,0.9), rgba(65,105,225,0.9));
-    border: 3px solid #ffd700;
-    border-radius: 20px;
-    padding: clamp(5px, 5cqmin, 30px) clamp(12px, 8cqmin, 50px);
-    box-shadow: 0 0 50px #8a2be2;
-    transform: scaleY(0);
-    animation: openBox 1s ease forwards, closeBox 0.8s ease 2s forwards;
-    color: white;
-    font-size: clamp(0.9rem, 6cqmin, 2rem);
-    font-weight: bold;
-    text-align: center;
-    backdrop-filter: blur(5px);
+.launch-overlay .title {
+    color: #e7f8ff;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    text-shadow: 0 0 15px #585b9c;
+    animation: none;
 }
-.level-start-box span {
-    display: block;
-    margin-top: clamp(2px, 2cqmin, 10px);
-    font-size: clamp(0.8rem, 4cqmin, 1.5rem);
-    color: #ffd700;
-    text-shadow: 0 0 10px #ffd700;
+.launch-overlay .instruction {
+    color: #fff;
+    text-shadow: 0 1px 5px #0f0f1a;
 }
-@keyframes openBox {
-    0% { transform: scaleY(0); opacity: 0; }
-    100% { transform: scaleY(1); opacity: 1; }
-}
-@keyframes closeBox {
-    0% { transform: scaleY(1); opacity: 1; }
-    100% { transform: scaleY(0); opacity: 0; }
-}
-/* Анимация печатания для уровня пройден */
-.typing-text {
-    font-size: clamp(0.85rem, 5cqmin, 2.5rem);
-    text-shadow: 0 0 20px #ff4757, 0 0 40px #8a2be2;
-    background: linear-gradient(45deg, #ff4757, #8a2be2, #4169e1);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: blink 1s step-end infinite;
-}
-@keyframes blink {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.5; }
-}
-/* Новый блок для подсчёта бонусов */
+
 .bonus-overlay {
+    list-style: none;
     background: rgba(20,20,40,0.95);
     border: 2px solid #ffd700;
     border-radius: 20px;
@@ -312,9 +284,6 @@ body, html {
     font-weight: bold;
     color: #ffd700;
     text-align: center;
-    margin-top: 10px;
-    border-top: 1px solid #ffd700;
-    padding-top: 10px;
 }
 @keyframes fadeIn {
     from { opacity: 0; transform: translateY(-10px); }
@@ -331,8 +300,7 @@ body, html {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .deco-left, .deco-right, .overlay .title, .typing-text, .bonus-item {
+    .deco-left, .deco-right, .overlay .title, .bonus-item {
         animation: none;
     }
-    .level-start-box { animation: none; transform: none; }
 }
