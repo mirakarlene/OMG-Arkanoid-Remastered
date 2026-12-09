@@ -9,6 +9,10 @@ import { EffectManager } from './effectManager.js';
 import { LevelManager } from './levelManager.js';
 import { Collision } from './collision.js';
 
+const simulationRate = 60;
+const simulationStep = 1000 / simulationRate;
+const maxFrameTime = 5 * simulationStep;
+
 export class Game {
     constructor() {
         this.initializeCanvas();
@@ -47,7 +51,9 @@ export class Game {
 
         this.money = 0;
         this.levelTimeSeconds = 0;
-        this.levelTimerInterval = null;
+        this.levelTimeSteps = 0;
+        this.frameTime = null;
+        this.accumulatedTime = 0;
 
         this.silenceMode = false;
         this.silenceCounter = 0;
@@ -105,8 +111,7 @@ export class Game {
      */
     setupEventListeners() {
         this.input.setup();
-        window.addEventListener('resize', () => this.handleResize());
-        this.handleResize();
+        document.getElementById('restartButton').addEventListener('click', () => this.restart());
         this.setupImport();
     }
 
@@ -115,9 +120,9 @@ export class Game {
      */
     startGameLoop() {
         this.updateScore();
-        this.updateDecoPositions();
         this.showLevelStartAnimation();
-        this.gameLoop();
+        this.gameLoop = this.gameLoop.bind(this);
+        requestAnimationFrame(this.gameLoop);
     }
 
     setupImport() {
@@ -231,92 +236,16 @@ export class Game {
         this.renderScore(this.moneyEl, this.money);
     }
 
-    startLevelTimer() {
-        if (this.levelTimerInterval) clearInterval(this.levelTimerInterval);
+    resetLevelTimer() {
+        this.levelTimeSteps = 0;
         this.levelTimeSeconds = 0;
         this.updateTimeDisplay();
-        this.levelTimerInterval = setInterval(() => {
-            if (!this.paused && !this.gameOver && !this.levelComplete) {
-                this.levelTimeSeconds++;
-                this.updateTimeDisplay();
-            }
-        }, 1000);
-    }
-
-    stopLevelTimer() {
-        if (this.levelTimerInterval) {
-            clearInterval(this.levelTimerInterval);
-            this.levelTimerInterval = null;
-        }
     }
 
     updateTimeDisplay() {
         const mins = Math.floor(this.levelTimeSeconds / 60);
         const secs = this.levelTimeSeconds % 60;
         this.timeEl.textContent = `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`;
-    }
-
-    handleResize() {
-        this.updateDecoPositions();
-        this.updateOverlayPositions();
-    }
-
-    updateOverlayPositions() {
-        const rect = this.canvas.getBoundingClientRect();
-        const canvasAspect = this.canvas.width / this.canvas.height;
-        const containerWidth = rect.width;
-        const containerHeight = rect.height;
-        let displayedWidth, displayedHeight, offsetX, offsetY;
-
-        if (containerWidth / containerHeight > canvasAspect) {
-            displayedHeight = containerHeight;
-            displayedWidth = containerHeight * canvasAspect;
-            offsetX = (containerWidth - displayedWidth) / 2;
-            offsetY = 0;
-        } else {
-            displayedWidth = containerWidth;
-            displayedHeight = containerWidth / canvasAspect;
-            offsetX = 0;
-            offsetY = (containerHeight - displayedHeight) / 2;
-        }
-
-        const overlays = document.querySelectorAll('.overlay');
-        overlays.forEach(overlay => {
-            overlay.style.left = offsetX + 'px';
-            overlay.style.top = offsetY + 'px';
-            overlay.style.width = displayedWidth + 'px';
-            overlay.style.height = displayedHeight + 'px';
-        });
-    }
-
-    updateDecoPositions() {
-        const rect = this.canvas.getBoundingClientRect();
-        const canvasAspect = this.canvas.width / this.canvas.height;
-        const containerWidth = rect.width;
-        const containerHeight = rect.height;
-        let displayedWidth, displayedHeight, offsetX, offsetY;
-
-        if (containerWidth / containerHeight > canvasAspect) {
-            displayedHeight = containerHeight;
-            displayedWidth = containerHeight * canvasAspect;
-            offsetX = (containerWidth - displayedWidth) / 2;
-            offsetY = 0;
-        } else {
-            displayedWidth = containerWidth;
-            displayedHeight = containerWidth / canvasAspect;
-            offsetX = 0;
-            offsetY = (containerHeight - displayedHeight) / 2;
-        }
-
-        const leftDeco = document.querySelector('.deco-left');
-        const rightDeco = document.querySelector('.deco-right');
-        if (leftDeco && rightDeco) {
-            leftDeco.style.width = Math.max(0, offsetX) + 'px';
-            leftDeco.style.left = '0';
-            rightDeco.style.width = Math.max(0, offsetX) + 'px';
-            rightDeco.style.right = '0';
-        }
-        this.updateOverlayPositions();
     }
 
     loadLevel(levelNum) {
@@ -340,7 +269,7 @@ export class Game {
         this.resetLevelState();
         this.loadLevel(this.level);
         this.initBall();
-        this.startLevelTimer();
+        this.resetLevelTimer();
         document.getElementById('levelCompleteOverlay').classList.add('hidden');
         this.showLevelStartAnimation();
     }
@@ -393,7 +322,9 @@ export class Game {
     gameOverHandler() {
         this.gameOver = true;
         this.paused = true;
-        this.stopLevelTimer();
+        document.getElementById('finalScoreDisplay').textContent = this.globalScore + this.localScore;
+        document.getElementById('gameOverOverlay').classList.remove('hidden');
+        document.getElementById('restartButton').focus();
     }
 
     restart() {
@@ -402,8 +333,7 @@ export class Game {
         this.level = 1;
         this.lives = 3;
         this.money = 0;
-        this.levelTimeSeconds = 0;
-        this.updateTimeDisplay();
+        this.resetLevelTimer();
         this.gameOver = false;
         this.paused = true;
         this.gameStarted = false;
@@ -419,8 +349,8 @@ export class Game {
         this.updateScore();
         document.getElementById('levelCompleteOverlay').classList.add('hidden');
         document.getElementById('pauseOverlay').classList.remove('hidden');
+        document.getElementById('gameOverOverlay').classList.add('hidden');
         this.showLevelStartAnimation();
-        this.stopLevelTimer();
         
         // Сброс статистики уровня
         this.yellowBlocksDestroyed = 0;
@@ -439,7 +369,7 @@ export class Game {
             this.gameStarted = true;
             this.paused = false;
             document.getElementById('pauseOverlay').classList.add('hidden');
-            this.startLevelTimer();
+            this.resetLevelTimer();
         } else if (this.paused) {
             this.paused = false;
             document.getElementById('pauseOverlay').classList.add('hidden');
@@ -468,9 +398,10 @@ export class Game {
      * Уменьшает количество жизней и устанавливает флаг потери жизни
      */
     loseLife() {
-        this.lives--;
-        this.livesLostThisLevel = true; // Устанавливаем флаг потери жизни
+        this.lives = Math.max(0, this.lives - 1);
+        this.livesLostThisLevel = true;
         this.updateScore();
+        if (this.lives === 0) this.gameOverHandler();
     }
 
     renderScore(element, value, duration = 0) {
@@ -506,7 +437,6 @@ export class Game {
         if (this.bricks.every(b => !b.active) && !this.levelComplete && !this.gameOver) {
             this.levelComplete = true;
             this.paused = true;
-            this.stopLevelTimer();
             
             this.collectLevelStatistics();
             this.showLevelCompleteOverlay();
@@ -707,34 +637,48 @@ export class Game {
         this.levelTimerRequest = requestAnimationFrame(updateTimer);
     }
 
-    gameLoop() {
-        if (!this.paused && !this.gameOver && !this.levelComplete) {
-            this.update();
+    get isPlaying() {
+        return this.gameStarted && !this.paused && !this.gameOver && !this.levelComplete;
+    }
+
+    gameLoop(now) {
+        const elapsed = this.frameTime === null ? 0 : now - this.frameTime;
+        this.frameTime = now;
+        if (this.isPlaying) {
+            this.accumulatedTime = Math.min(maxFrameTime, this.accumulatedTime + elapsed);
+            while (this.isPlaying && this.accumulatedTime + 1e-6 >= simulationStep) {
+                this.accumulatedTime = Math.max(0, this.accumulatedTime - simulationStep);
+                this.update();
+            }
+        } else {
+            this.accumulatedTime = 0;
         }
-        this.renderer.draw();
-        requestAnimationFrame(() => this.gameLoop());
+        this.renderer.draw(now);
+        requestAnimationFrame(this.gameLoop);
     }
 
     update() {
+        if (++this.levelTimeSteps % simulationRate === 0) {
+            this.levelTimeSeconds++;
+            this.updateTimeDisplay();
+        }
+
         this.paddle.move();
-        this.balls.forEach(b => b.update());
-        this.collision.handleCollisions();
+        const ballCount = this.balls.length;
+        for (let i = 0; i < ballCount; i++) this.collision.advanceBall(this.balls[i]);
+        if (this.balls.some(ball => !ball.active)) this.balls = this.balls.filter(ball => ball.active);
 
-        this.balls = this.balls.filter(b => b.active);
-
-        if (this.balls.length === 0 && !this.levelComplete && !this.gameOver) {
+        if (this.balls.length === 0) {
             this.ballsLostThisLevel = true;
-            this.loseLife(); // Используем метод loseLife вместо прямого уменьшения
-            if (this.lives <= 0) {
-                this.gameOverHandler();
-            } else {
-                this.initBall();
-            }
+            this.loseLife();
+            if (this.gameOver) return;
+            this.initBall();
         }
 
         this.updateBricks();
         this.renderer.updateDecor();
         this.items.update();
+        if (this.gameOver) return;
         this.effectManager.updateTimers();
 
         this.updateParticles();
@@ -899,14 +843,14 @@ export class Game {
     }
 
     createHeart(x, y) {
-        this.hearts.push({ x, y, width: 20, height: 20, speed: 2, collected: false });
+        this.hearts.push({ x, y, width: 20, height: 20, speed: 2 });
     }
 
     createPenalty(x, y) {
-        this.penalties.push({ x, y, width: 20, height: 20, speed: 2, collected: false });
+        this.penalties.push({ x, y, width: 20, height: 20, speed: 2 });
     }
 
     createShield(x, y) {
-        this.shields.push({ x, y, width: 20, height: 20, speed: 2, collected: false });
+        this.shields.push({ x, y, width: 20, height: 20, speed: 2 });
     }
 }

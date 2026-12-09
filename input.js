@@ -40,34 +40,14 @@ export class Input {
             this.mouseX = null;
         });
 
-        this.game.canvas.addEventListener('mousemove', (e) => {
-            if (this.game.paused || !this.game.gameStarted || this.game.gameOver || this.game.levelComplete || this.game.silenceMode) return;
-            const rect = this.game.canvas.getBoundingClientRect();
-            const canvasAspect = this.game.canvas.width / this.game.canvas.height;
-            const containerWidth = rect.width;
-            const containerHeight = rect.height;
-            let displayedWidth, displayedHeight, offsetX, offsetY;
-
-            if (containerWidth / containerHeight > canvasAspect) {
-                displayedHeight = containerHeight;
-                displayedWidth = containerHeight * canvasAspect;
-                offsetX = (containerWidth - displayedWidth) / 2;
-                offsetY = 0;
-            } else {
-                displayedWidth = containerWidth;
-                displayedHeight = containerWidth / canvasAspect;
-                offsetX = 0;
-                offsetY = (containerHeight - displayedHeight) / 2;
-            }
-
-            const mouseX = e.clientX - rect.left - offsetX;
-            const mouseY = e.clientY - rect.top - offsetY;
-
-            if (mouseX >= 0 && mouseX <= displayedWidth && mouseY >= 0 && mouseY <= displayedHeight) {
-                this.mouseX = (mouseX / displayedWidth) * this.game.canvas.width;
-            } else {
-                this.mouseX = null;
-            }
+        this.game.canvas.addEventListener('mousemove', (event) => {
+            const { game } = this;
+            if (!game.isPlaying || game.silenceMode) return;
+            const { left, top, width, height } = game.canvas.getBoundingClientRect();
+            const x = event.clientX - left;
+            const y = event.clientY - top;
+            this.mouseX = width > 0 && x >= 0 && x <= width && y >= 0 && y <= height
+                ? x * game.canvas.width / width : null;
         });
 
         this.game.canvas.addEventListener('mouseleave', () => {
@@ -90,7 +70,7 @@ export class Input {
         const release = () => { this[direction] = false; };
         button.addEventListener('pointerdown', (event) => {
             const { game } = this;
-            if (event.button !== 0 || game.paused || game.silenceMode) return;
+            if (event.button !== 0 || !game.isPlaying || game.silenceMode) return;
             this.mouseX = null;
             this[direction] = true;
         });

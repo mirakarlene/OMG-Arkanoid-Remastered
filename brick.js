@@ -1,4 +1,4 @@
-import { circlePolygonCollision } from './utils.js';
+import { createPolygon, sweepCircle, sweepPolygon } from './physics.js';
 
 export class Brick {
     constructor(x, y, width, height, type, hits = 1, color, shape = 'rect') {
@@ -10,6 +10,10 @@ export class Brick {
         this.hits = hits;
         this.color = color || this.defaultColor();
         this.shape = shape;
+        this.circleRadius = shape === 'circle' ? Math.min(width, height) / 2 : 0;
+        this.geometry = this.circleRadius
+            ? { minX: 0, minY: 0, maxX: width, maxY: height }
+            : createPolygon(this.createVertices());
         this.active = true;
         this.movable = (type === 'lamp');
         this.vx = 0;
@@ -45,11 +49,11 @@ export class Brick {
         return false;
     }
 
-    getVertices() {
+    createVertices() {
         const w = this.width;
         const h = this.height;
-        const x = this.x;
-        const y = this.y;
+        const x = 0;
+        const y = 0;
         const vertices = [];
 
         switch (this.shape) {
@@ -59,8 +63,6 @@ export class Brick {
                 vertices.push({ x: x + w, y: y + h });
                 vertices.push({ x, y: y + h });
                 break;
-            case 'circle':
-                return null;
             case 'triangle':
                 vertices.push({ x, y: y + h });
                 vertices.push({ x, y });
@@ -191,9 +193,6 @@ export class Brick {
                     vertices.push({ x, y: y + h });
                 }
                 break;
-            case 'plus':
-            case 'xcross':
-                return null;
             default:
                 vertices.push({ x, y });
                 vertices.push({ x: x + w, y });
@@ -203,140 +202,16 @@ export class Brick {
         return vertices;
     }
 
-    // Новый swept-тест для прямоугольника (с использованием предыдущей позиции)
-    sweepRectBall(prevX, prevY, ballX, ballY, r, nx, ny) {
-        // упрощённо: проверяем пересечение отрезка с прямоугольником AABB
-        let dirX = ballX - prevX;
-        let dirY = ballY - prevY;
-        let dist = Math.hypot(dirX, dirY);
-        if (dist < 1e-6) return null; // мяч не двигался
+    sweepBall(ball, dx, dy, bounds) {
+        const { minX, minY, maxX, maxY } = this.geometry;
+        if (bounds.maxX < this.x + minX || bounds.minX > this.x + maxX ||
+            bounds.maxY < this.y + minY || bounds.minY > this.y + maxY) return null;
 
-        // нормализуем направление
-        let vx = dirX / dist;
-        let vy = dirY / dist;
-
-        // вычислим время столкновения с каждой из плоскостей блока
-        let tMin = 0, tMax = 1;
-        let normal = { x: 0, y: 0 };
-
-        // по X
-        if (vx > 0) {
-            tMin = Math.max(tMin, (this.x - r - prevX) / vx);
-            tMax = Math.min(tMax, (this.x + this.width + r - prevX) / vx);
-            normal.x = -1;
-        } else if (vx < 0) {
-            tMin = Math.max(tMin, (this.x + this.width + r - prevX) / vx);
-            tMax = Math.min(tMax, (this.x - r - prevX) / vx);
-            normal.x = 1;
-        } else {
-            // параллельно X – проверка, находится ли мяч в пределах по X
-            if (prevX + r < this.x || prevX - r > this.x + this.width) return null;
+        const x = ball.x - this.x;
+        const y = ball.y - this.y;
+        if (this.circleRadius) {
+            return sweepCircle(x, y, dx, dy, this.width / 2, this.height / 2, ball.radius + this.circleRadius);
         }
-
-        // по Y
-        if (vy > 0) {
-            tMin = Math.max(tMin, (this.y - r - prevY) / vy);
-            tMax = Math.min(tMax, (this.y + this.height + r - prevY) / vy);
-            normal.y = -1;
-        } else if (vy < 0) {
-            tMin = Math.max(tMin, (this.y + this.height + r - prevY) / vy);
-            tMax = Math.min(tMax, (this.y - r - prevY) / vy);
-            normal.y = 1;
-        } else {
-            if (prevY + r < this.y || prevY - r > this.y + this.height) return null;
-        }
-
-        if (tMin <= tMax && tMin >= 0 && tMin <= 1) {
-            // столкновение произошло
-            let hitX = prevX + vx * tMin;
-            let hitY = prevY + vy * tMin;
-            // нормаль: выбираем ту, по которой было столкновение
-            let nx = 0, ny = 0;
-            if (Math.abs(normal.x) > Math.abs(normal.y)) {
-                nx = normal.x;
-            } else {
-                ny = normal.y;
-            }
-            return { t: tMin, nx, ny, hitX, hitY };
-        }
-        return null;
-    }
-
-    collideBall(ball) {
-        if (this.shape === 'circle') {
-            let centerX = this.x + this.width/2;
-            let centerY = this.y + this.height/2;
-            let brickRadius = Math.min(this.width, this.height) / 2;
-            let dx = ball.x - centerX;
-            let dy = ball.y - centerY;
-            let dist = Math.hypot(dx, dy);
-            if (dist <= ball.radius + brickRadius) {
-                let overlap = ball.radius + brickRadius - dist;
-                if (dist > 0) {
-                    let nx = dx / dist;
-                    let ny = dy / dist;
-                    return { collision: true, nx, ny, depth: overlap };
-                } else {
-                    return { collision: true, nx: 1, ny: 0, depth: overlap };
-                }
-            }
-            return { collision: false };
-        } else if (this.shape === 'plus' || this.shape === 'xcross') {
-            // используем старую прямоугольную проверку для этих форм
-            return this.collideRect(ball);
-        } else {
-            // для многоугольников используем polygon collision
-            let vertices = this.getVertices();
-            if (!vertices) {
-                return this.collideRect(ball);
-            }
-            let result = circlePolygonCollision(ball.x, ball.y, ball.radius, vertices);
-            // если столкновение произошло, depth уже есть
-            return result;
-        }
-    }
-
-    // Улучшенный collideRect с swept-тестом
-    collideRect(ball) {
-        // сначала пробуем swept-тест, если мяч двигался
-        if (ball.prevX !== undefined && ball.prevY !== undefined) {
-            let sweep = this.sweepRectBall(ball.prevX, ball.prevY, ball.x, ball.y, ball.radius);
-            if (sweep) {
-                // вычислим глубину проникновения – в момент столкновения мяч касается блока
-                // можно установить depth как малое число, но для отскока нам нужна нормаль
-                return { collision: true, nx: sweep.nx, ny: sweep.ny, depth: 0.1 }; // небольшая глубина для коррекции
-            }
-        }
-
-        // если swept не дал результата, используем статическую проверку
-        let left = this.x - ball.radius;
-        let right = this.x + this.width + ball.radius;
-        let top = this.y - ball.radius;
-        let bottom = this.y + this.height + ball.radius;
-        if (ball.x < left || ball.x > right || ball.y < top || ball.y > bottom) return { collision: false };
-        let closestX = Math.max(this.x, Math.min(ball.x, this.x + this.width));
-        let closestY = Math.max(this.y, Math.min(ball.y, this.y + this.height));
-        let dx = ball.x - closestX;
-        let dy = ball.y - closestY;
-        let dist = Math.hypot(dx, dy);
-        if (dist <= ball.radius) {
-            let overlap = ball.radius - dist;
-            if (dist > 0) {
-                let nx = dx / dist;
-                let ny = dy / dist;
-                return { collision: true, nx, ny, depth: overlap };
-            } else {
-                let dl = ball.x - this.x;
-                let dr = this.x + this.width - ball.x;
-                let dt = ball.y - this.y;
-                let db = this.y + this.height - ball.y;
-                let minDist = Math.min(dl, dr, dt, db);
-                if (minDist === dl) return { collision: true, nx: -1, ny: 0, depth: dl + ball.radius };
-                if (minDist === dr) return { collision: true, nx: 1, ny: 0, depth: dr + ball.radius };
-                if (minDist === dt) return { collision: true, nx: 0, ny: -1, depth: dt + ball.radius };
-                return { collision: true, nx: 0, ny: 1, depth: db + ball.radius };
-            }
-        }
-        return { collision: false };
+        return sweepPolygon(x, y, dx, dy, ball.radius, this.geometry);
     }
 }

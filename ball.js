@@ -5,8 +5,6 @@ export class Ball {
         this.game = game;
         this.x = x;
         this.y = y;
-        this.prevX = x;
-        this.prevY = y;
         this.radius = CONFIG.ball.radius;
         this.normalRadius = CONFIG.ball.radius;
         this.speedX = speedX;
@@ -138,7 +136,6 @@ export class Ball {
                 this.microTimer = Math.floor(10 * 60 * durationMultiplier);
                 this.color = '#AAAAAA';
                 this.radius = 5;
-                this.normalRadius = 5;
                 let spm = Math.hypot(this.speedX, this.speedY);
                 if (spm > 0) {
                     let f = 1.5;
@@ -148,6 +145,7 @@ export class Ball {
                 break;
             case 'temporal':
                 this.temporalMode = true;
+                this.temporalSpeedFactor = 1;
                 this.temporalTimer = Math.floor(12 * 60 * durationMultiplier);
                 this.color = '#00FFFF';
                 this.temporalPhase = Math.random() * 2 * Math.PI;
@@ -169,12 +167,6 @@ export class Ball {
     clearEffects() {
         this.activateBallEffect('none');
         this.color = '#ff4757';
-    }
-
-    update() {
-        this.applyEffects();
-        this.move();
-        this.wallCollision();
     }
 
     applyEffects() {
@@ -278,21 +270,15 @@ export class Ball {
 
     updateTemporal() {
         this.temporalPhase += 0.02;
-        let sinVal = Math.sin(this.temporalPhase);
-        this.temporalSpeedFactor = 1.0 + sinVal * 0.7;
-        let sp = Math.hypot(this.speedX, this.speedY);
-        if (sp > 0) {
-            this.speedX = (this.speedX / sp) * (sp * this.temporalSpeedFactor);
-            this.speedY = (this.speedY / sp) * (sp * this.temporalSpeedFactor);
-        }
-        this.speedX += (Math.random() - 0.5) * 0.2;
-        this.speedY += (Math.random() - 0.5) * 0.2;
+        this.temporalSpeedFactor = 1 + Math.sin(this.temporalPhase) * 0.7;
     }
 
-    move() {
-        this.prevX = this.x;
-        this.prevY = this.y;
+    get movementScale() {
+        return this.temporalMode ? this.temporalSpeedFactor : 1;
+    }
 
+    prepareStep() {
+        this.applyEffects();
         if (this.game.silenceMode && this.lightMode) {
             if (this.savedSpeedX === 0) {
                 this.savedSpeedX = this.speedX;
@@ -311,7 +297,7 @@ export class Ball {
             this.speedX += (Math.random() - 0.5) * 1.2;
             this.speedY += (Math.random() - 0.5) * 1.2;
             let sp = Math.hypot(this.speedX, this.speedY);
-            if (sp < 2) {
+            if (sp > 0 && sp < 2) {
                 this.speedX = (this.speedX / sp) * 2.1;
                 this.speedY = (this.speedY / sp) * 2.1;
             }
@@ -321,8 +307,6 @@ export class Ball {
             this.applyHoming();
         }
 
-        this.x += this.speedX;
-        this.y += this.speedY;
     }
 
     applyHoming() {
@@ -353,27 +337,6 @@ export class Ball {
                     this.speedY = (this.speedY / sp) * this.maxSpeed;
                 }
             }
-        }
-    }
-
-    wallCollision() {
-        if (this.x + this.radius > this.game.canvas.width) {
-            this.x = this.game.canvas.width - this.radius;
-            this.speedX = -Math.abs(this.speedX);
-            this.game.createParticles(this.x, this.y, this.color, 5);
-        }
-        if (this.x - this.radius < 0) {
-            this.x = this.radius;
-            this.speedX = Math.abs(this.speedX);
-            this.game.createParticles(this.x, this.y, this.color, 5);
-        }
-        if (this.y - this.radius < 0) {
-            this.y = this.radius;
-            this.speedY = Math.abs(this.speedY);
-            this.game.createParticles(this.x, this.y, this.color, 5);
-        }
-        if (this.y + this.radius > this.game.canvas.height) {
-            this.active = false;
         }
     }
 }

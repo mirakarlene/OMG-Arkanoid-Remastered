@@ -26,12 +26,12 @@ export class Renderer {
         }
     }
 
-    draw() {
+    draw(now) {
         const ctx = this.ctx;
         const w = this.game.canvas.width;
         const h = this.game.canvas.height;
 
-        this.time += 0.01;
+        this.time = now * 0.0006;
         const gradientTime = this.time * 0.5;
         const gradient = ctx.createLinearGradient(
             w/2 + Math.cos(gradientTime) * w/2,
@@ -84,7 +84,6 @@ export class Renderer {
         this.drawParticles();
         this.drawScorePopups();
 
-        if (this.game.gameOver) this.drawGameOver();
     }
 
     drawGrid() {
@@ -100,33 +99,29 @@ export class Renderer {
         ctx.strokeStyle = gradient;
         ctx.lineWidth = 1;
 
+        ctx.beginPath();
         for (let x = 0; x <= w; x += 40) {
             const offsetX = Math.sin(x * 0.02 + time) * 10;
-            ctx.beginPath();
             ctx.moveTo(x + offsetX, 0);
             ctx.lineTo(x + offsetX + 15 * Math.sin(x * 0.03 + time), h);
-            ctx.stroke();
         }
         for (let y = 0; y <= h; y += 40) {
             const offsetY = Math.cos(y * 0.02 + time) * 10;
-            ctx.beginPath();
             ctx.moveTo(0, y + offsetY);
             ctx.lineTo(w, y + offsetY + 15 * Math.cos(y * 0.03 + time));
-            ctx.stroke();
         }
+        ctx.stroke();
     }
 
     drawPaddle() {
         const ctx = this.ctx;
         const pad = this.game.paddle;
-        let w = pad.width;
+        const w = pad.effectiveWidth;
         let color = pad.color;
         if (this.game.paddleEffect === 'flame' && this.game.paddleEffectTimer > 0) {
-            w = 150;
             color = '#FF8C00';
         }
         if (this.game.paddleEffect === 'plasma' && this.game.paddleEffectTimer > 0) {
-            w = 70;
             color = '#4169E1';
         }
         if (this.game.silenceMode) {
@@ -656,20 +651,17 @@ export class Renderer {
     drawItems() {
         const ctx = this.ctx;
         this.game.hearts.forEach(h => {
-            if (h.collected) return;
             ctx.save(); ctx.translate(h.x + h.width/2, h.y + h.height/2);
             ctx.beginPath(); ctx.moveTo(0,-5); ctx.bezierCurveTo(-8,-10,-12,-5,-5,5); ctx.bezierCurveTo(-2,8,0,10,2,8); ctx.bezierCurveTo(5,-5,8,-10,0,-5);
             ctx.fillStyle = '#ff4757'; ctx.shadowColor = '#ff4757'; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0; ctx.restore();
         });
         this.game.penalties.forEach(p => {
-            if (p.collected) return;
             ctx.save(); ctx.translate(p.x + p.width/2, p.y + p.height/2);
             ctx.beginPath(); ctx.moveTo(0,-5); ctx.bezierCurveTo(-8,-10,-12,-5,-5,5); ctx.bezierCurveTo(-2,8,0,10,2,8); ctx.bezierCurveTo(5,-5,8,-10,0,-5);
             ctx.fillStyle = '#8B0000'; ctx.shadowColor = '#8B0000'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
             ctx.beginPath(); ctx.moveTo(-8,0); ctx.lineTo(8,0); ctx.lineWidth = 3; ctx.strokeStyle = 'black'; ctx.stroke(); ctx.restore();
         });
         this.game.shields.forEach(s => {
-            if (s.collected) return;
             ctx.save(); ctx.translate(s.x + s.width/2, s.y + s.height/2);
             ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.shadowColor = '#FFF'; ctx.shadowBlur = 10; ctx.fillRect(-10,-10,20,20); ctx.shadowBlur = 0;
             ctx.fillStyle = '#4169E1'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🛡️',0,0); ctx.restore();
@@ -689,19 +681,5 @@ export class Renderer {
         this.game.scorePopups.forEach(s => {
             ctx.font = 'bold 20px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = `rgba(255,215,0,${s.life})`; ctx.fillText(`+${s.value}`, s.x, s.y);
         });
-    }
-
-    drawGameOver() {
-        const ctx = this.ctx;
-        ctx.fillStyle = 'rgba(0,0,0,0.85)';
-        ctx.fillRect(0,0,this.game.canvas.width,this.game.canvas.height);
-        ctx.fillStyle = '#ff4757';
-        ctx.font = '48px Arial';
-        ctx.textAlign = 'center';
-        ctx.fillText('GAME OVER', this.game.canvas.width/2, this.game.canvas.height/2 - 50);
-        ctx.fillStyle = 'white';
-        ctx.font = '24px Arial';
-        ctx.fillText(`Score: ${this.game.score}`, this.game.canvas.width/2, this.game.canvas.height/2);
-        ctx.fillText('Click to restart', this.game.canvas.width/2, this.game.canvas.height/2 + 50);
     }
 }

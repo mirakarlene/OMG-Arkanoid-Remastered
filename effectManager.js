@@ -33,7 +33,10 @@ export class EffectManager {
 
         this.game.lampAngle = (this.game.lampAngle + 0.02) % (2*Math.PI);
 
-        let activeBricks = this.game.bricks.filter(b => b.active).length;
+        let activeBricks = 0;
+        for (const brick of this.game.bricks) {
+            if (brick.active && ++activeBricks > 5) break;
+        }
         if (activeBricks <= 5 && activeBricks > 0 && !this.game.lowBlockTriggered) {
             if (!this.game.lowBlockActive) {
                 this.game.lowBlockActive = true;

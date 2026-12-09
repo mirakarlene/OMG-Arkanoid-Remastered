@@ -21,103 +21,119 @@ export class Collision {
         };
     }
 
-    /**
-     * Основной метод обработки всех коллизий в игре
-     */
-    handleCollisions() {
-        this.handlePaddleCollisions();
-        this.handleBrickCollisions();
-    }
+    advanceBall(ball) {
+        ball.prepareStep();
+        let remaining = 1;
+        let hitBricks;
+        // Leave the ball at the last resolved contact if the board traps it.
+        for (let contact = 0; contact < 12 && remaining > 1e-6 && ball.active; contact++) {
+            const step = remaining * ball.movementScale;
+            const dx = ball.speedX * step;
+            const dy = ball.speedY * step;
+            if (!dx && !dy) break;
 
-    /**
-     * Обрабатывает коллизии мяча с платформой
-     */
-    handlePaddleCollisions() {
-        for (let bi = 0; bi < this.game.balls.length; bi++) {
-            const ball = this.game.balls[bi];
-            this.handleShieldCollision(ball);
-            this.handlePaddleImpact(ball);
-        }
-    }
+            const impact = this.findImpact(ball, dx, dy, hitBricks);
+            const time = impact?.time ?? 1;
+            ball.x += dx * time;
+            ball.y += dy * time;
+            if (!impact) break;
 
-    /**
-     * Обрабатывает столкновение с щитом
-     * @param {Ball} ball - Мяч для обработки
-     */
-    handleShieldCollision(ball) {
-        if (this.game.shieldCount > 0 && !ball.transparentMode && !ball.temporalMode && !ball.oloMode) {
-            if (ball.y + ball.radius > this.game.paddle.y + this.game.paddle.height &&
-                ball.y - ball.radius < this.game.paddle.y + this.game.paddle.height + 6 &&
-                ball.x + ball.radius > 0 && ball.x - ball.radius < this.game.canvas.width) {
-                
-                ball.speedY = -Math.abs(ball.speedY);
-                ball.y = this.game.paddle.y + this.game.paddle.height - ball.radius;
-                this.game.shieldCount--;
-                this.game.createScorePopup(
-                    ball.x, 
-                    ball.y - 20, 
-                    `ЩИТ ${this.game.shieldCount + 1}→${this.game.shieldCount}`
-                );
+            remaining *= 1 - time;
+            if (impact.brick) {
+                (hitBricks ??= new Set()).add(impact.brick);
+                this.handleBrickCollision(ball, impact.brick, impact);
+            } else if (impact.type === 'paddle') {
+                this.bounceOffPaddle(ball, this.game.paddle);
+            } else if (impact.type === 'shield') {
+                this.bounceOffShield(ball);
+            } else if (impact.type === 'bottom') {
+                ball.active = false;
+            } else {
+                this.bounceOffWall(ball, impact);
             }
         }
     }
 
-    /**
-     * Обрабатывает столкновение мяча с платформой
-     * @param {Ball} ball - Мяч для обработки
-     */
-    handlePaddleImpact(ball) {
-        const pad = this.game.paddle;
-        const effectiveWidth = this.getEffectivePaddleWidth();
-        
-        if (ball.y + ball.radius > pad.y && 
-            ball.y - ball.radius < pad.y + pad.height &&
-            ball.x + ball.radius > pad.x && 
-            ball.x - ball.radius < pad.x + effectiveWidth) {
-            
-            // Обрабатываем специальные эффекты шара
-            this.processPaddleEffect(ball, pad, effectiveWidth);
-            
-            // Для пламенного шара не применяем стандартную обработку столкновения
-            if (!ball.flameMode && !ball.temporalMode) {
-                this.handleBallPaddleCollision(ball, pad);
+    findImpact(ball, dx, dy, hitBricks) {
+        const { canvas, paddle, shieldCount, bricks } = this.game;
+        const { x, y, radius } = ball;
+        let nearest = null;
+        const consider = (time, type, boundary) => {
+            if (time >= 0 && time <= 1 && (!nearest || time < nearest.time)) {
+                nearest = { time, type, boundary };
             }
+        };
+
+        if (dy > 0) {
+            const paddleY = paddle.y - radius;
+            const paddleTime = (paddleY - y) / dy;
+            const paddleX = x + dx * Math.max(0, paddleTime);
+            if (!ball.temporalMode && y <= paddle.y &&
+                paddleX + radius > paddle.x && paddleX - radius < paddle.x + paddle.effectiveWidth) {
+                consider(Math.max(0, paddleTime), 'paddle', paddleY);
+            }
+            const shieldY = paddle.y + paddle.height;
+            if (shieldCount > 0 && y <= shieldY && !ball.transparentMode && !ball.temporalMode && !ball.oloMode) {
+                consider(Math.max(0, (shieldY - radius - y) / dy), 'shield', shieldY);
+            }
+            consider(Math.max(0, (canvas.height - radius - y) / dy), 'bottom', canvas.height - radius);
+        } else if (dy < 0) {
+            consider(Math.max(0, (radius - y) / dy), 'top', radius);
         }
+        if (dx < 0) {
+            consider(Math.max(0, (radius - x) / dx), 'left', radius);
+        } else if (dx > 0) {
+            consider(Math.max(0, (canvas.width - radius - x) / dx), 'right', canvas.width - radius);
+        }
+
+        const limit = nearest?.time ?? 1;
+        const endX = x + dx * limit;
+        const endY = y + dy * limit;
+        const bounds = {
+            minX: Math.min(x, endX) - radius, maxX: Math.max(x, endX) + radius,
+            minY: Math.min(y, endY) - radius, maxY: Math.max(y, endY) + radius,
+        };
+        for (const brick of bricks) {
+            if (!brick.active || hitBricks?.has(brick)) continue;
+            const impact = brick.sweepBall(ball, dx, dy, bounds);
+            if (impact && (!nearest || impact.time < nearest.time)) nearest = { ...impact, brick };
+        }
+        return nearest;
     }
 
-    /**
-     * Возвращает ширину платформы с учетом активных эффектов
-     * @returns {number} Эффективная ширина платформы
-     */
-    getEffectivePaddleWidth() {
-        let effectiveWidth = this.game.paddle.width;
-        if (this.game.paddleEffect === 'flame' && this.game.paddleEffectTimer > 0) {
-            effectiveWidth = 150;
-        } else if (this.game.paddleEffect === 'plasma' && this.game.paddleEffectTimer > 0) {
-            effectiveWidth = 70;
+    bounceOffWall(ball, impact) {
+        if (impact.type === 'top') {
+            ball.y = impact.boundary;
+            ball.speedY = Math.abs(ball.speedY);
+        } else {
+            ball.x = impact.boundary;
+            ball.speedX = -ball.speedX;
         }
-        return effectiveWidth;
+        this.game.createParticles(ball.x, ball.y, ball.color, 5);
     }
 
-    /**
-     * Обрабатывает эффекты платформы при столкновении
-     * @param {Ball} ball - Мяч для обработки
-     * @param {Object} pad - Платформа
-     * @param {number} effectiveWidth - Эффективная ширина платформы
-     */
-    processPaddleEffect(ball, pad, effectiveWidth) {
-        if (ball.flameMode) {
-            ball.speedY = -Math.abs(ball.speedY);
-            ball.y = pad.y - ball.radius;
-            if (!this.game.silenceMode) {
-                this.game.paddleEffect = 'flame';
-                this.game.paddleEffectTimer = CONFIG.effects.paddleFlameDuration;
-                this.game.createScorePopup(
-                    this.game.canvas.width / 2, 
-                    this.game.canvas.height / 2 - 30, 
-                    'ПЛАМЕННАЯ ПЛАТФОРМА'
-                );
-            }
+    bounceOffShield(ball) {
+        const { paddle } = this.game;
+        ball.y = paddle.y + paddle.height - ball.radius;
+        ball.speedY = -Math.abs(ball.speedY);
+        this.game.shieldCount--;
+        const previousCount = this.game.shieldCount + 1;
+        this.game.createScorePopup(ball.x, ball.y - 20, 'ЩИТ ' + previousCount + '→' + this.game.shieldCount);
+    }
+
+    bounceOffPaddle(ball, paddle) {
+        if (ball.flameMode) this.processFlamePaddle(ball, paddle);
+        else this.handleBallPaddleCollision(ball, paddle);
+    }
+
+    processFlamePaddle(ball, paddle) {
+        ball.speedY = -Math.abs(ball.speedY);
+        ball.y = paddle.y - ball.radius;
+        if (!this.game.silenceMode) {
+            this.game.paddleEffect = 'flame';
+            this.game.paddleEffectTimer = CONFIG.effects.paddleFlameDuration;
+            this.game.createScorePopup(this.game.canvas.width / 2, this.game.canvas.height / 2 - 30,
+                'ПЛАМЕННАЯ ПЛАТФОРМА');
         }
     }
 
@@ -128,7 +144,8 @@ export class Collision {
      */
     handleBallPaddleCollision(ball, pad) {
         // Вычисляем точку удара и угол отскока
-        const hitPoint = (ball.x - (pad.x + this.game.paddle.width / 2)) / (this.game.paddle.width / 2);
+        const halfWidth = pad.effectiveWidth / 2;
+        const hitPoint = Math.max(-1, Math.min(1, (ball.x - pad.x - halfWidth) / halfWidth));
         const angle = hitPoint * Math.PI / 3;
         const speed = Math.hypot(ball.speedX, ball.speedY);
         
@@ -210,47 +227,7 @@ export class Collision {
         }
     }
 
-    /**
-     * Обрабатывает все коллизии мячей с блоками
-     */
-    handleBrickCollisions() {
-        for (let bi = 0; bi < this.game.balls.length; bi++) {
-            const ball = this.game.balls[bi];
-            this.processBallBrickCollisions(ball, bi);
-        }
-    }
-
-    /**
-     * Обрабатывает коллизии конкретного мяча с блоками
-     * @param {Ball} ball - Мяч для обработки
-     * @param {number} ballIndex - Индекс мяча в массиве
-     */
-    processBallBrickCollisions(ball, ballIndex) {
-        for (let i = 0; i < this.game.bricks.length; i++) {
-            const brick = this.game.bricks[i];
-            if (!brick.active) continue;
-            
-            const collisionResult = brick.collideBall(ball);
-            if (!collisionResult.collision) continue;
-            
-            this.handleBrickCollision(ball, brick, collisionResult, ballIndex, i);
-        }
-    }
-
-    /**
-     * Основной обработчик коллизии мяча с блоком
-     * @param {Ball} ball - Мяч для обработки
-     * @param {Brick} brick - Блок для обработки
-     * @param {Object} collisionResult - Результат коллизии
-     * @param {number} ballIndex - Индекс мяча
-     * @param {number} brickIndex - Индекс блока
-     */
-    handleBrickCollision(ball, brick, collisionResult, ballIndex, brickIndex) {
-        // Сначала обрабатываем специальные режимы мяча
-        if (this.handleSpecialBallModes(ball, brick, collisionResult, ballIndex, brickIndex)) {
-            return;
-        }
-        
+    handleBrickCollision(ball, brick, collisionResult) {
         // Обработка режима прозрачности
         if (ball.transparentMode) {
             this.handleTransparentMode(brick);
@@ -265,7 +242,7 @@ export class Collision {
         
         // Обработка режима черного шара
         if (ball.blackMode) {
-            this.handleBlackMode(ball, ballIndex);
+            this.handleBlackMode(ball);
             return;
         }
         
@@ -322,20 +299,6 @@ export class Collision {
     }
 
     /**
-     * Обрабатывает специальные режимы мяча (сур, свет, и т.д.)
-     * @param {Ball} ball - Мяч для обработки
-     * @param {Brick} brick - Блок для обработки
-     * @param {Object} collisionResult - Результат коллизии
-     * @param {number} ballIndex - Индекс мяча
-     * @param {number} brickIndex - Индекс блока
-     * @returns {boolean} true, если коллизия была обработана
-     */
-    handleSpecialBallModes(ball, brick, collisionResult, ballIndex, brickIndex) {
-        // Здесь можно добавить обработку других специальных режимов
-        return false;
-    }
-
-    /**
      * Обрабатывает режим прозрачного шара
      * @param {Brick} brick - Блок для обработки
      */
@@ -375,11 +338,10 @@ export class Collision {
     /**
      * Обрабатывает режим черного шара
      * @param {Ball} ball - Мяч для обработки
-     * @param {number} ballIndex - Индекс мяча
      */
-    handleBlackMode(ball, ballIndex) {
+    handleBlackMode(ball) {
         this.createExplosion(ball.x, ball.y, ball);
-        this.game.balls.splice(ballIndex, 1);
+        ball.active = false;
     }
 
     /**
@@ -650,8 +612,9 @@ export class Collision {
      * @param {Object} collisionResult - Результат коллизии
      */
     adjustBallPosition(ball, collisionResult) {
-        ball.x += collisionResult.nx * collisionResult.depth;
-        ball.y += collisionResult.ny * collisionResult.depth;
+        const separation = collisionResult.depth + 1e-4;
+        ball.x += collisionResult.nx * separation;
+        ball.y += collisionResult.ny * separation;
     }
 
     /**
@@ -666,9 +629,6 @@ export class Collision {
             ball.speedY -= 2 * dot * collisionResult.ny;
         }
     }
-
-    // Остальные методы остаются без изменений (applyBonusEffect, applyPenaltyEffect и т.д.)
-    // Они уже имеют приемлемую структуру и не требуют рефакторинга
 
     applyBonusEffect(brick) {
         const x = brick.x + brick.width/2 - 10;

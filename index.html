@@ -2,9 +2,8 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OMG-Arkanoid: Orbital Mechanics Galaxy</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -26,7 +25,7 @@
 
                 <div id="pauseOverlay" class="overlay">
                     <div class="title">OMG-Arkanoid: Orbital Mechanics Galaxy</div>
-                    <div class="instruction">Кликни по экрану или нажми кнопку</div>
+                    <div class="instruction">Нажмите пробел или кнопку</div>
                     <button class="btn" id="startButton">НАЧАТЬ ИГРУ</button>
                 </div>
 
@@ -34,6 +33,12 @@
                     <div class="typing-text" id="levelCompleteText"></div>
                     <div id="bonusContainer" class="bonus-overlay"></div>
                     <div class="instruction">Следующий уровень через: <span id="levelTimer">5</span></div>
+                </div>
+
+                <div id="gameOverOverlay" class="overlay hidden" role="dialog" aria-labelledby="gameOverTitle">
+                    <h2 class="title" id="gameOverTitle">Игра окончена</h2>
+                    <p class="instruction">Общий счёт <strong id="finalScoreDisplay">0</strong></p>
+                    <button class="btn" type="button" id="restartButton">ИГРАТЬ СНОВА</button>
                 </div>
 
                 <div id="levelStartOverlay" class="level-start-overlay" style="display: none;">
@@ -50,12 +55,12 @@
             <button type="button" class="mobile-btn right-btn" aria-label="Вправо">→</button>
         </div>
         <div class="controls-info">
-            <i class="fas fa-mouse-pointer"></i> Двигайте мышью или ← →
-            <span class="import-btn" id="pasteFromClipboardBtn"><i class="fas fa-clipboard"></i> Вставить уровень</span>
-            <span class="import-btn" id="showImportBtn"><i class="fas fa-code"></i> Ручной ввод</span>
+            <span class="keyboard-hint">Управление мышью или ← →</span>
+            <button type="button" class="import-btn" id="pasteFromClipboardBtn">Вставить уровень</button>
+            <button type="button" class="import-btn" id="showImportBtn">Ручной ввод</button>
         </div>
         <div class="import-area" id="importArea">
-            <textarea id="levelCodeInput" placeholder='Вставьте JSON массива блоков, можно указывать "shape": "circle" или "rect" (по умолчанию rect).'></textarea>
+            <textarea id="levelCodeInput" aria-label="JSON уровня" placeholder='Вставьте JSON массива блоков, можно указывать "shape": "circle" или "rect" (по умолчанию rect).'></textarea>
             <button class="btn-small" id="importLevelBtn">Загрузить уровень</button>
         </div>
     </div>
