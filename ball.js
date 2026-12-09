@@ -9,8 +9,6 @@ export class Ball {
         this.normalRadius = CONFIG.ball.radius;
         this.speedX = speedX;
         this.speedY = speedY;
-        this.savedSpeedX = 0;
-        this.savedSpeedY = 0;
         this.active = true;
         this.maxSpeed = CONFIG.ball.maxSpeed;
         this.color = '#ff4757';
@@ -67,6 +65,7 @@ export class Ball {
         this.oloMode = false; this.oloTimer = 0;
         this.homing = false;
         this.radius = this.normalRadius;
+        this.maxSpeed = CONFIG.ball.maxSpeed;
         switch (effect) {
             case 'piercing':
                 this.piercingTimer = Math.floor(CONFIG.effects.piercingDuration * durationMultiplier);
@@ -81,14 +80,6 @@ export class Ball {
                 this.lightMode = true;
                 this.lightTimer = Math.floor(8 * 60 * durationMultiplier);
                 this.color = '#FFFFFF';
-                let sp = Math.hypot(this.speedX, this.speedY);
-                if (sp > 0) {
-                    let f = CONFIG.effects.lightSpeedMultiplier;
-                    this.speedX = (this.speedX / sp) * (sp * f);
-                    this.speedY = (this.speedY / sp) * (sp * f);
-                }
-                this.savedSpeedX = this.speedX;
-                this.savedSpeedY = this.speedY;
                 break;
             case 'black':
                 this.blackMode = true;
@@ -106,8 +97,6 @@ export class Ball {
                 this.silverMode = true;
                 this.silverTimer = Math.floor(15 * 60 * durationMultiplier);
                 this.color = '#C0C0C0';
-                this.speedX *= 0.5;
-                this.speedY *= 0.5;
                 break;
             case 'flame':
                 this.flameMode = true;
@@ -136,12 +125,6 @@ export class Ball {
                 this.microTimer = Math.floor(10 * 60 * durationMultiplier);
                 this.color = '#AAAAAA';
                 this.radius = 5;
-                let spm = Math.hypot(this.speedX, this.speedY);
-                if (spm > 0) {
-                    let f = 1.5;
-                    this.speedX = (this.speedX / spm) * (spm * f);
-                    this.speedY = (this.speedY / spm) * (spm * f);
-                }
                 break;
             case 'temporal':
                 this.temporalMode = true;
@@ -172,10 +155,10 @@ export class Ball {
     applyEffects() {
         if (this.piercingTimer > 0 && --this.piercingTimer === 0 && !this.hasAnyEffect()) this.color = '#ff4757';
         if (this.sourMode && --this.sourTimer === 0) { this.sourMode = false; this.updateColor(); }
-        if (this.lightMode && --this.lightTimer === 0) { this.lightMode = false; this.restoreSpeed(); this.updateColor(); }
+        if (this.lightMode && --this.lightTimer === 0) { this.lightMode = false; this.lightTail = []; this.updateColor(); }
         if (this.blackMode && --this.blackTimer === 0) { this.blackMode = false; this.updateColor(); }
         if (this.soapyMode && --this.soapyTimer === 0) { this.soapyMode = false; this.radius = this.normalRadius; this.maxSpeed = CONFIG.ball.maxSpeed; this.updateColor(); }
-        if (this.silverMode && --this.silverTimer === 0) { this.silverMode = false; this.speedX *= 2; this.speedY *= 2; this.updateColor(); }
+        if (this.silverMode && --this.silverTimer === 0) { this.silverMode = false; this.updateColor(); }
         if (this.flameMode && --this.flameTimer === 0) { this.flameMode = false; this.flameTail = []; this.updateColor(); }
         if (this.plasmaMode && --this.plasmaTimer === 0) { this.plasmaMode = false; this.plasmaTail = []; this.updateColor(); }
         if (this.goldMode && --this.goldTimer === 0) { this.goldMode = false; this.goldTail = []; this.updateColor(); }
@@ -226,20 +209,6 @@ export class Ball {
         else this.color = '#ff4757';
     }
 
-    restoreSpeed() {
-        if (this.savedSpeedX !== 0 && this.savedSpeedY !== 0) {
-            let sp = Math.hypot(this.speedX, this.speedY);
-            let savedSp = Math.hypot(this.savedSpeedX, this.savedSpeedY);
-            if (savedSp > 0) {
-                let f = savedSp / sp;
-                this.speedX *= f;
-                this.speedY *= f;
-            }
-            this.savedSpeedX = 0;
-            this.savedSpeedY = 0;
-        }
-    }
-
     updateLightTail() {
         for (let i=0; i<2; i++) {
             this.lightTail.push({ x: this.x, y: this.y, vx: (Math.random()-0.5)*6, vy: (Math.random()-0.5)*6, life: 0.7+Math.random()*0.3, size: 3+Math.random()*4 });
@@ -274,39 +243,33 @@ export class Ball {
     }
 
     get movementScale() {
-        return this.temporalMode ? this.temporalSpeedFactor : 1;
+        if (this.lightMode) return this.game.silenceMode ? 0 : CONFIG.effects.lightSpeedMultiplier;
+        if (this.silverMode) return 0.5;
+        if (this.microMode) return 1.5;
+        if (this.temporalMode) return this.temporalSpeedFactor;
+        return 1;
+    }
+
+    get travelSpeed() {
+        return this.movementScale * Math.hypot(this.speedX, this.speedY);
     }
 
     prepareStep() {
         this.applyEffects();
-        if (this.game.silenceMode && this.lightMode) {
-            if (this.savedSpeedX === 0) {
-                this.savedSpeedX = this.speedX;
-                this.savedSpeedY = this.speedY;
-                this.speedX = 0;
-                this.speedY = 0;
-            }
-        } else if (this.lightMode && this.speedX === 0 && this.speedY === 0) {
-            this.speedX = this.savedSpeedX;
-            this.speedY = this.savedSpeedY;
-            this.savedSpeedX = 0;
-            this.savedSpeedY = 0;
-        }
-
         if (this.sourMode) {
             this.speedX += (Math.random() - 0.5) * 1.2;
             this.speedY += (Math.random() - 0.5) * 1.2;
-            let sp = Math.hypot(this.speedX, this.speedY);
-            if (sp > 0 && sp < 2) {
-                this.speedX = (this.speedX / sp) * 2.1;
-                this.speedY = (this.speedY / sp) * 2.1;
+            const speed = Math.hypot(this.speedX, this.speedY);
+            if (speed > 0) {
+                const limited = Math.max(2.1, Math.min(this.maxSpeed, speed));
+                this.speedX *= limited / speed;
+                this.speedY *= limited / speed;
             }
         }
 
         if (this.homing) {
             this.applyHoming();
         }
-
     }
 
     applyHoming() {

@@ -145,3 +145,77 @@ test('the temporal effect does not compound velocity between steps', () => {
         assert.ok(ball.movementScale >= 0.3 && ball.movementScale <= 1.7);
     }
 });
+
+test('a fast diagonal shot hits the side of the paddle below its top edge', () => {
+    const { game, collision } = setup();
+    const ball = new Ball(230, 430, 200, 180, game);
+
+    collision.advanceBall(ball);
+
+    assert.equal(ball.active, true);
+    assert.ok(ball.speedY < 0 && ball.y < game.paddle.y);
+});
+
+test('a fast chrono ball bounces off both paddle and shield', () => {
+    for (const [x, remaining] of [[450, 1], [100, 0]]) {
+        const { game, collision } = setup();
+        game.shieldCount = 1;
+        const ball = new Ball(x, 430, 0, 250, game);
+        ball.activateBallEffect('temporal');
+        ball.temporalPhase = Math.PI / 2 - 0.02;
+
+        collision.advanceBall(ball);
+
+        assert.equal(ball.active, true);
+        assert.equal(game.shieldCount, remaining);
+        assert.ok(ball.speedY < 0);
+        assert.ok(ball.y >= ball.radius && ball.y <= game.canvas.height - ball.radius);
+    }
+});
+
+test('replacing speed effects preserves the original velocity', () => {
+    const { game } = setup();
+    const ball = new Ball(60, 200, 12, 0, game);
+
+    for (let i = 0; i < 10; i++) {
+        ball.activateBallEffect('light');
+        assert.equal(ball.travelSpeed, 24);
+        game.silenceMode = true;
+        assert.equal(ball.travelSpeed, 0);
+        game.silenceMode = false;
+        ball.activateBallEffect('silver');
+        assert.equal(ball.travelSpeed, 6);
+        ball.activateBallEffect('micro');
+        assert.equal(ball.travelSpeed, 18);
+    }
+    ball.clearEffects();
+    assert.equal(ball.travelSpeed, 12);
+    assert.equal(ball.radius, 10);
+});
+
+test('chrono teleport respects its shape, occupied spaces and board bounds', (context) => {
+    const { game, collision } = setup();
+    const brick = new Brick(10, 10, 35, 40, 'chrono', 3, undefined, 'skew');
+    game.bricks = [brick];
+    game.balls = [];
+    context.mock.method(Math, 'random', () => 0.9999);
+
+    collision.teleportChronoBlock(brick);
+
+    const destination = brick.boundsAt();
+    assert.ok(destination.right <= game.canvas.width - 10);
+    assert.ok(destination.bottom <= game.canvas.height * 0.6 - 10);
+    assert.ok(destination.left > 800);
+
+    const blocked = new Brick(20, 200, 30, 30, 'chrono', 3);
+    game.bricks = [blocked, new Brick(0, 0, 900, 360, 'normal')];
+    collision.teleportChronoBlock(blocked);
+    assert.equal(blocked.x, 20);
+    assert.equal(blocked.y, 200);
+
+    const tooWide = new Brick(0, 120, 900, 40, 'chrono', 3);
+    game.bricks = [tooWide];
+    collision.teleportChronoBlock(tooWide);
+    assert.equal(tooWide.x, 0);
+    assert.equal(tooWide.y, 120);
+});

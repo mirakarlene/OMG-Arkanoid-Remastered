@@ -52,8 +52,8 @@ export class EffectManager {
                         }
                         b.homing = true;
                     });
-                    this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 40, 'КИСЛЫЙ ГОМИНГ!');
-                    this.game.sourHomingActivated = true; // устанавливаем флаг
+                    this.game.createScorePopup(this.game.canvas.width / 2, this.game.canvas.height / 2 - 40, 'Кислотное самонаведение');
+                    this.game.levelStats.sourHomingUsed = this.game.balls.some(ball => ball.homing && ball.sourMode);
                 }
             }
         } else {

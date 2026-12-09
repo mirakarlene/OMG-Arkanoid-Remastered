@@ -22,7 +22,13 @@ export class Collision {
     }
 
     advanceBall(ball) {
+        if (!ball.active) return;
         ball.prepareStep();
+        if (![ball.x, ball.y, ball.speedX, ball.speedY].every(Number.isFinite)) {
+            ball.active = false;
+            return;
+        }
+        this.keepBallOnBoard(ball);
         let remaining = 1;
         let hitBricks;
         // Leave the ball at the last resolved contact if the board traps it.
@@ -51,7 +57,14 @@ export class Collision {
             } else {
                 this.bounceOffWall(ball, impact);
             }
+            if (ball.active) this.keepBallOnBoard(ball);
         }
+    }
+
+    keepBallOnBoard(ball) {
+        const { width, height } = this.game.canvas;
+        ball.x = Math.max(ball.radius, Math.min(width - ball.radius, ball.x));
+        ball.y = Math.max(ball.radius, Math.min(height - ball.radius, ball.y));
     }
 
     findImpact(ball, dx, dy, hitBricks) {
@@ -65,15 +78,10 @@ export class Collision {
         };
 
         if (dy > 0) {
-            const paddleY = paddle.y - radius;
-            const paddleTime = (paddleY - y) / dy;
-            const paddleX = x + dx * Math.max(0, paddleTime);
-            if (!ball.temporalMode && y <= paddle.y &&
-                paddleX + radius > paddle.x && paddleX - radius < paddle.x + paddle.effectiveWidth) {
-                consider(Math.max(0, paddleTime), 'paddle', paddleY);
-            }
+            const impact = paddle.sweepBall(ball, dx, dy);
+            if (impact) consider(impact.time, 'paddle', paddle.y - radius);
             const shieldY = paddle.y + paddle.height;
-            if (shieldCount > 0 && y <= shieldY && !ball.transparentMode && !ball.temporalMode && !ball.oloMode) {
+            if (shieldCount > 0 && y <= shieldY && !ball.transparentMode && !ball.oloMode) {
                 consider(Math.max(0, (shieldY - radius - y) / dy), 'shield', shieldY);
             }
             consider(Math.max(0, (canvas.height - radius - y) / dy), 'bottom', canvas.height - radius);
@@ -118,7 +126,7 @@ export class Collision {
         ball.speedY = -Math.abs(ball.speedY);
         this.game.shieldCount--;
         const previousCount = this.game.shieldCount + 1;
-        this.game.createScorePopup(ball.x, ball.y - 20, 'ЩИТ ' + previousCount + '→' + this.game.shieldCount);
+        this.game.createScorePopup(ball.x, ball.y - 20, 'Щит ' + previousCount + ' → ' + this.game.shieldCount);
     }
 
     bounceOffPaddle(ball, paddle) {
@@ -133,7 +141,7 @@ export class Collision {
             this.game.paddleEffect = 'flame';
             this.game.paddleEffectTimer = CONFIG.effects.paddleFlameDuration;
             this.game.createScorePopup(this.game.canvas.width / 2, this.game.canvas.height / 2 - 30,
-                'ПЛАМЕННАЯ ПЛАТФОРМА');
+                'Пламенная платформа');
         }
     }
 
@@ -217,7 +225,7 @@ export class Collision {
             this.game.createScorePopup(
                 this.game.canvas.width / 2, 
                 this.game.canvas.height / 2 - 30, 
-                'ПЛАЗМЕННАЯ ПЛАТФОРМА'
+                'Плазменная платформа'
             );
         }
         
@@ -385,7 +393,7 @@ export class Collision {
             brick.type = 'pink';
             brick.color = '#FF69B4';
             brick.hits = 1;
-            this.game.createScorePopup(brick.x + brick.width / 2, brick.y - 10, '🌸');
+            this.game.createScorePopup(brick.x + brick.width / 2, brick.y - 10, 'Блок стал розовым');
         }
     }
 
@@ -428,7 +436,7 @@ export class Collision {
             const baseScore = this.getBaseScore(brick.type);
             const points = baseScore + 20;
             
-            this.game.addScore(points, false);
+            this.game.addScore(points, brick.type === 'score');
             this.game.createParticles(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.color, 12);
             this.game.createScorePopup(brick.x + brick.width / 2, brick.y + brick.height / 2, points);
             
@@ -462,7 +470,7 @@ export class Collision {
         this.game.createParticles(ball.x, ball.y, ball.color, 6);
         
         if (brick.hit()) {
-            this.game.addScore(30, false);
+            this.game.addScore(30, brick.type === 'score');
             this.game.createParticles(
                 brick.x + brick.width / 2, 
                 brick.y + brick.height / 2, 
@@ -592,7 +600,7 @@ export class Collision {
      */
     destroyBrick(brick, points) {
         brick.active = false;
-        this.game.addScore(points, false);
+        this.game.addScore(points, brick.type === 'score');
         this.game.createParticles(
             brick.x + brick.width / 2, 
             brick.y + brick.height / 2, 
@@ -639,16 +647,16 @@ export class Collision {
         } else if (rand < 0.3 + CONFIG.effects.giantChance) {
             this.game.giantBallTimer = CONFIG.effects.giantBallDuration;
             this.game.balls.forEach(b => b.radius = 40);
-            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 60, 'ГИГАНТСКИЙ ШАР');
+            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 60, 'Гигантский шар');
         } else if (rand < 0.7) {
             this.game.piercingBallTimer = CONFIG.effects.piercingDuration;
             this.game.balls.forEach(b => {
                 b.activateBallEffect('piercing');
             });
-            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 60, 'ПРОБИВНОЙ ШАР');
+            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 60, 'Пробивной шар');
         } else {
             this.game.createShield(x, y);
-            this.game.createScorePopup(x, y - 30, 'ЩИТ');
+            this.game.createScorePopup(x, y - 30, 'Щит получен');
         }
     }
 
@@ -658,14 +666,14 @@ export class Collision {
         const rand = Math.random();
         if (rand < 0.1) {
             ball.activateBallEffect('micro');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'МИКРО-ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Микрошар');
         } else {
             const eff = ['life', 'silence', 'split', 'sour', 'light'][Math.floor(Math.random() * 5)];
             if (eff === 'life') this.game.createPenalty(x, y);
             else if (eff === 'silence') {
                 this.game.silenceMode = true;
                 this.game.silenceCounter = CONFIG.effects.silenceDuration;
-                this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'МОЛЧАНИЕ');
+                this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'Молчание');
             } else if (eff === 'split') {
                 for (let i = 0; i < 3; i++) {
                     let a = (i * 2 * Math.PI / 3) + Math.random() * 0.5;
@@ -676,15 +684,13 @@ export class Collision {
                     if (this.game.giantBallTimer > 0) nb.radius = 40;
                     this.game.balls.push(nb);
                 }
-                this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'РАЗДВОЕНИЕ');
+                this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'Дополнительные шары');
             } else if (eff === 'sour') {
-                // Устанавливаем флаг, что кислый гоминг был активирован
-                this.game.sourHomingActivated = true;
                 ball.activateBallEffect('sour');
-                this.game.createScorePopup(ball.x, ball.y - 30, 'КИСЛЫЙ ШАР');
+                this.game.createScorePopup(ball.x, ball.y - 30, 'Кислотный шар');
             } else if (eff === 'light') {
                 ball.activateBallEffect('light');
-                this.game.createScorePopup(ball.x, ball.y - 30, 'СВЕТОВОЙ ШАР');
+                this.game.createScorePopup(ball.x, ball.y - 30, 'Световой шар');
             }
         }
     }
@@ -701,7 +707,7 @@ export class Collision {
             if (this.game.giantBallTimer > 0) nb.radius = 40;
             nb.activateBallEffect('transparent');
             this.game.balls.push(nb);
-            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'ПРОЗРАЧНЫЙ ШАР');
+            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'Прозрачный шар');
         } else {
             for (let i = 0; i < 3; i++) {
                 let a = (i * 2 * Math.PI / 3) + Math.random() * 0.5;
@@ -714,7 +720,7 @@ export class Collision {
                 nb.activateBallEffect(randEff);
                 this.game.balls.push(nb);
             }
-            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'ЧЁРНОЕ РАЗДВОЕНИЕ');
+            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'Чёрные шары');
         }
     }
 
@@ -724,10 +730,8 @@ export class Collision {
         const eff = ['sour', 'soapy', 'flame', 'plasma', 'gold'];
         const ch = eff[Math.floor(Math.random() * eff.length)];
         if (ch === 'sour') {
-            // Устанавливаем флаг, что кислый гоминг был активирован
-            this.game.sourHomingActivated = true;
             ball.activateBallEffect('sour');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'КИСЛЫЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Кислотный шар');
         } else if (ch === 'soapy') {
             for (let i = 0; i < 5; i++) {
                 let a = (i * 2 * Math.PI / 5) + Math.random() * 0.3;
@@ -739,10 +743,10 @@ export class Collision {
                 nb.activateBallEffect('soapy');
                 this.game.balls.push(nb);
             }
-            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'МЫЛЬНЫЕ ШАРЫ');
+            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'Мыльные шары');
         } else if (ch === 'flame') {
             ball.activateBallEffect('flame');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'ПЛАМЕННЫЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Пламенный шар');
         } else if (ch === 'plasma') {
             for (let i = 0; i < 2; i++) {
                 let a = (i * 2 * Math.PI / 2) + Math.random() * 0.5;
@@ -754,16 +758,16 @@ export class Collision {
                 nb.activateBallEffect('plasma');
                 this.game.balls.push(nb);
             }
-            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'ПЛАЗМЕННЫЕ ШАРЫ');
+            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'Плазменные шары');
         } else if (ch === 'gold') {
             ball.activateBallEffect('gold');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'ЗОЛОТОЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Золотой шар');
         }
     }
 
     applySilverEffect(ball, brick) {
         ball.activateBallEffect('silver');
-        this.game.createScorePopup(ball.x, ball.y - 30, 'СЕРЕБРЯНЫЙ ШАР');
+        this.game.createScorePopup(ball.x, ball.y - 30, 'Серебряный шар');
     }
 
     applyOrangeEffect(ball, brick) {
@@ -771,10 +775,10 @@ export class Collision {
         const ch = eff[Math.floor(Math.random() * eff.length)];
         if (ch === 'flame') {
             ball.activateBallEffect('flame');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'ПЛАМЕННЫЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Пламенный шар');
         } else if (ch === 'piercing') {
             ball.activateBallEffect('piercing');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'ПРОБИВНОЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Пробивной шар');
         } else if (ch === 'plasma') {
             for (let i = 0; i < 2; i++) {
                 let a = (i * 2 * Math.PI / 2) + Math.random() * 0.5;
@@ -786,13 +790,13 @@ export class Collision {
                 nb.activateBallEffect('plasma');
                 this.game.balls.push(nb);
             }
-            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'ПЛАЗМЕННЫЕ ШАРЫ');
+            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'Плазменные шары');
         } else if (ch === 'gold') {
             ball.activateBallEffect('gold');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'ЗОЛОТОЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Золотой шар');
         } else if (ch === 'temporal') {
             ball.activateBallEffect('temporal');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'ВРЕМЕННЫЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Хроношар');
         }
     }
 
@@ -802,10 +806,10 @@ export class Collision {
         const r = Math.random();
         if (r < 0.2) {
             ball.activateBallEffect('gold');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'ЗОЛОТОЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Золотой шар');
         } else if (r < 0.5) {
             this.game.createShield(x, y);
-            this.game.createScorePopup(x, y - 30, 'ЩИТ');
+            this.game.createScorePopup(x, y - 30, 'Щит получен');
         } else {
             if (Math.random() < 0.15) {
                 let a = Math.random() * 2 * Math.PI;
@@ -815,7 +819,7 @@ export class Collision {
                 if (this.game.giantBallTimer > 0) nb.radius = 40;
                 nb.activateBallEffect('transparent');
                 this.game.balls.push(nb);
-                this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'ПРОЗРАЧНЫЙ ШАР');
+                this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'Прозрачный шар');
             }
         }
     }
@@ -825,13 +829,11 @@ export class Collision {
         const y = brick.y;
         const rand = Math.random();
         if (rand < 0.33) {
-            // Устанавливаем флаг, что кислый гоминг был активирован
-            this.game.sourHomingActivated = true;
             ball.activateBallEffect('sour');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'КИСЛЫЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Кислотный шар');
         } else if (rand < 0.66) {
             ball.activateBallEffect('plasma');
-            this.game.createScorePopup(ball.x, ball.y - 30, 'ПЛАЗМЕННЫЙ ШАР');
+            this.game.createScorePopup(ball.x, ball.y - 30, 'Плазменный шар');
         } else {
             let a = Math.random() * 2 * Math.PI;
             let sp = CONFIG.ball.speed * 1.2;
@@ -840,7 +842,7 @@ export class Collision {
             if (this.game.giantBallTimer > 0) nb.radius = 40;
             nb.activateBallEffect('olo');
             this.game.balls.push(nb);
-            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'ОЛО ШАР');
+            this.game.createScorePopup(this.game.canvas.width/2, this.game.canvas.height/2 - 30, 'ОЛО-шар');
         }
     }
 
@@ -849,32 +851,42 @@ export class Collision {
         brick.type = 'bonus';
         brick.color = '#4169E1';
         brick.hits = 1;
-        this.game.createScorePopup(brick.x + brick.width/2, brick.y - 10, '🔵');
+        this.game.createScorePopup(brick.x + brick.width/2, brick.y - 10, 'Бонусный блок');
     }
 
     teleportChronoBlock(brick) {
         if (brick.type !== 'chrono') return;
+        const { canvas, bricks, balls } = this.game;
         const margin = 10;
-        const maxAttempts = 200;
-        for (let attempt = 0; attempt < maxAttempts; attempt++) {
-            const newX = margin + Math.random() * (this.game.canvas.width - brick.width - 2 * margin);
-            const newY = margin + Math.random() * (this.game.canvas.height * 0.6 - brick.height - margin);
-            let collides = false;
-            for (let b of this.game.bricks) {
-                if (b.active && b !== brick) {
-                    if (newX < b.x + b.width && newX + brick.width > b.x &&
-                        newY < b.y + b.height && newY + brick.height > b.y) {
-                        collides = true;
-                        break;
-                    }
-                }
-            }
-            if (!collides) {
-                brick.x = newX;
-                brick.y = newY;
-                this.game.createScorePopup(brick.x + brick.width/2, brick.y - 20, 'ТЕЛЕПОРТ');
-                break;
-            }
+        const local = brick.boundsAt(0, 0);
+        const minX = margin - local.left;
+        const maxX = canvas.width - margin - local.right;
+        const minY = margin - local.top;
+        const maxY = canvas.height * 0.6 - margin - local.bottom;
+        if (maxX < minX || maxY < minY) return;
+
+        const occupied = bricks.filter(other => other.active && other !== brick).map(other => other.boundsAt());
+        for (const ball of balls) {
+            if (ball.active) occupied.push({
+                left: ball.x - ball.radius, right: ball.x + ball.radius,
+                top: ball.y - ball.radius, bottom: ball.y + ball.radius,
+            });
+        }
+
+        for (let attempt = 0; attempt < 80; attempt++) {
+            const x = minX + Math.random() * (maxX - minX);
+            const y = minY + Math.random() * (maxY - minY);
+            const bounds = brick.boundsAt(x, y);
+            const overlaps = occupied.some(other => bounds.left < other.right && bounds.right > other.left &&
+                bounds.top < other.bottom && bounds.bottom > other.top);
+            if (overlaps) continue;
+
+            this.game.createParticles(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.color, 8);
+            brick.x = x;
+            brick.y = y;
+            this.game.createParticles(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.color, 8);
+            this.game.createScorePopup(brick.x + brick.width / 2, brick.y - 20, 'Скачок хроноблока');
+            return;
         }
     }
 
@@ -898,7 +910,7 @@ export class Collision {
                 let dist = Math.hypot(cx - x, cy - y);
                 if (dist < radius) {
                     b.active = false;
-                    this.game.addScore(5, false);
+                    this.game.addScore(5, b.type === 'score');
                     this.game.createParticles(cx, cy, b.color, 12);
                     this.game.createScorePopup(cx, cy, 5);
                 }

@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { createPolygon, sweepPolygon } from './physics.js';
 
 export class Paddle {
     constructor(game) {
@@ -12,7 +13,7 @@ export class Paddle {
     }
 
     resetPosition() {
-        this.x = (this.game.canvas.width - this.width) / 2;
+        this.x = (this.game.canvas.width - this.effectiveWidth) / 2;
     }
 
     resetSpeed() {
@@ -25,6 +26,22 @@ export class Paddle {
             if (this.game.paddleEffect === 'plasma') return 70;
         }
         return this.width;
+    }
+
+    sweepBall(ball, dx, dy) {
+        const width = this.effectiveWidth;
+        if (ball.y > this.y + this.height || ball.y + dy + ball.radius < this.y ||
+            Math.max(ball.x, ball.x + dx) + ball.radius < this.x ||
+            Math.min(ball.x, ball.x + dx) - ball.radius > this.x + width) return null;
+        if (this.collisionWidth !== width) {
+            this.collisionWidth = width;
+            this.collisionShape = createPolygon([
+                { x: 0, y: 0 }, { x: width, y: 0 },
+                { x: width, y: this.height }, { x: 0, y: this.height },
+            ]);
+        }
+        const impact = sweepPolygon(ball.x - this.x, ball.y - this.y, dx, dy, ball.radius, this.collisionShape);
+        return impact && impact.ny <= 0 ? impact : null;
     }
 
     move() {

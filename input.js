@@ -8,6 +8,14 @@ export class Input {
         this.mouseX = null;
     }
 
+    clearMovement() {
+        this.rightPressed = false;
+        this.leftPressed = false;
+        this.mobileLeft = false;
+        this.mobileRight = false;
+        this.mouseX = null;
+    }
+
     setup() {
         document.addEventListener('keydown', (event) => {
             const { key, code, target, repeat } = event;
@@ -15,6 +23,7 @@ export class Input {
 
             if (key === 'ArrowRight' || key === 'ArrowLeft') {
                 event.preventDefault();
+                if (!this.game.isPlaying) return;
                 this.mouseX = null;
                 if (key === 'ArrowRight') this.rightPressed = true;
                 else this.leftPressed = true;
@@ -32,13 +41,7 @@ export class Input {
             else if (e.key === 'ArrowLeft') this.leftPressed = false;
         });
 
-        window.addEventListener('blur', () => {
-            this.rightPressed = false;
-            this.leftPressed = false;
-            this.mobileLeft = false;
-            this.mobileRight = false;
-            this.mouseX = null;
-        });
+        window.addEventListener('blur', () => this.clearMovement());
 
         this.game.canvas.addEventListener('mousemove', (event) => {
             const { game } = this;
@@ -54,15 +57,17 @@ export class Input {
             this.mouseX = null;
         });
 
-        this.game.canvas.addEventListener('click', () => {
-            if (this.game.gameOver) this.game.restart();
-            else if (this.game.paused || !this.game.gameStarted) this.game.startGame();
+        document.getElementById('levelStartOverlay').addEventListener('click', (event) => {
+            const { game } = this;
+            const { left, width } = game.canvas.getBoundingClientRect();
+            const aimX = event.target.closest('button') || !width
+                ? undefined : (event.clientX - left) * game.canvas.width / width;
+            game.startGame(aimX);
         });
+        document.getElementById('resumeButton').addEventListener('click', () => this.game.startGame());
 
         this.bindMobileButton('.left-btn', 'mobileLeft');
         this.bindMobileButton('.right-btn', 'mobileRight');
-
-        document.getElementById('startButton').addEventListener('click', () => this.game.startGame());
     }
 
     bindMobileButton(selector, direction) {
