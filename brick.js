@@ -1,4 +1,5 @@
 import { createPolygon, sweepCircle, sweepPolygon } from './physics.js';
+import { blockDefaults } from './blockCatalog.js';
 
 export class Brick {
     constructor(x, y, width, height, type, hits = 1, color, shape = 'rect') {
@@ -21,23 +22,7 @@ export class Brick {
     }
 
     defaultColor() {
-        const map = {
-            normal: '#06D6A0',
-            bonus: '#4169e1',
-            penalty: '#FF4444',
-            multiHit: '#FFFFFF',
-            violet: '#8A2BE2',
-            black: '#000000',
-            pink: '#FF69B4',
-            silver: '#C0C0C0',
-            silverHard: '#C0C0C0',
-            orange: '#FFA500',
-            olo: '#FF00FF',
-            chrono: '#00FFFF',
-            score: '#FFD700',
-            lamp: '#FFFFFF'
-        };
-        return map[this.type] || '#06D6A0';
+        return blockDefaults(this.type).color;
     }
 
     hit() {

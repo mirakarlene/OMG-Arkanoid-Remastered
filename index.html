@@ -61,13 +61,17 @@
         </div>
         <div class="controls-info">
             <span class="keyboard-hint">Управление мышью или ← →</span>
-            <button type="button" class="import-btn" id="pasteFromClipboardBtn">Вставить уровень</button>
-            <button type="button" class="import-btn" id="showImportBtn">Ручной ввод</button>
+            <button type="button" class="import-btn" id="showImportBtn" aria-controls="importArea" aria-expanded="false">Импорт уровня</button>
+            <a class="import-btn" href="editor.html" target="_blank" rel="noopener">Редактор уровней</a>
         </div>
-        <div class="import-area" id="importArea">
-            <textarea id="levelCodeInput" aria-label="JSON уровня" placeholder='Вставьте JSON массива блоков, можно указывать "shape": "circle" или "rect" (по умолчанию rect).'></textarea>
-            <button class="btn-small" id="importLevelBtn">Загрузить уровень</button>
-        </div>
+        <form class="import-area" id="importArea" hidden>
+            <textarea id="levelCodeInput" aria-label="JSON уровня" placeholder="Вставьте массив блоков JSON" required></textarea>
+            <div class="import-actions">
+                <button class="btn-small" type="button" id="pasteFromClipboardBtn">Из буфера</button>
+                <button class="btn-small" type="submit" id="importLevelBtn">Загрузить уровень</button>
+                <span id="importStatus" role="status"></span>
+            </div>
+        </form>
     </div>
 
     <script type="module" src="main.js"></script>
